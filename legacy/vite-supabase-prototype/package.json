@@ -1,0 +1,19 @@
+{
+  "name": "ava-tournament",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node test.js"
+  },
+  "devDependencies": {
+    "vite": "^6.4.4"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.118.0"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true
+  }
+}

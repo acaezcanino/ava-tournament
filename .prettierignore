@@ -1,0 +1,7 @@
+node_modules
+.next
+out
+coverage
+package-lock.json
+legacy
+next-env.d.ts
