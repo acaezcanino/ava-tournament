@@ -14,6 +14,7 @@ This package supports **Claude-assisted, non-destructive integration** with an e
    ```
 
    Replace `OWNER/EXISTING-REPO` with your actual repo URL, and make sure you have permission to clone it.
+
 3. Save any changes in your existing repo: commit or stash. The preparation script refuses to run if there are uncommitted changes.
 4. Open PowerShell **inside this extracted starter folder**, then run (adjust the path):
 

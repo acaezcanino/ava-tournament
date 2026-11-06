@@ -3,32 +3,44 @@
 You do NOT need to know Git or TypeScript deeply to make a useful contribution. Work on small, reviewable changes; keep the production `main` branch safe.
 
 ## First day
+
 1. Ask your teammate for the GitHub repository link. Open the invitation email and **Accept invitation**.
 2. Install Node.js LTS and Git on Windows, then restart PowerShell:
+
 ```powershell
 winget install --id OpenJS.NodeJS.LTS --exact
 winget install --id Git.Git --exact
 ```
+
 3. Optional: install Claude Code (requires an Anthropic login/subscription or API billing):
+
 ```powershell
 winget install --id Anthropic.ClaudeCode --exact
 ```
+
 4. Get `setup-teammate.ps1` from the project owner and execute from the directory containing it:
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup-teammate.ps1 -RepoUrl "https://github.com/OWNER/chess-round-robin.git"
 ```
-If you downloaded the full ZIP, use `scripts/setup-teammate.ps1` from inside it. If the script says it cannot clone, make sure you accepted the GitHub invite, then authenticate Git in your browser. It will start the site at http://localhost:3000.
-5. Stop the development server with Ctrl+C. For future sessions open the repository folder and run `npm run dev`.
+
+If you downloaded the full ZIP, use `scripts/setup-teammate.ps1` from inside it. If the script says it cannot clone, make sure you accepted the GitHub invite, then authenticate Git in your browser. It will start the site at http://localhost:3000. 5. Stop the development server with Ctrl+C. For future sessions open the repository folder and run `npm run dev`.
 
 ## Your daily workflow
+
 1. Open a PowerShell window in the repository folder.
 2. Start with a new branch:
+
 ```powershell
 .\scripts\new-feature.ps1 -Name improve-mobile-ranking
 ```
+
 3. Type `claude` and use this prompt:
+
 > Read CLAUDE.md and docs/TEAMMATE_GUIDE.md. I am a beginner. Help me improve the public leaderboard layout on mobile without changing authentication, database migrations, or tournament pairing logic. Give me one small instruction at a time, explain any command before running it, and run tests before I push. Do not push to main.
+
 4. After Claude finishes, run:
+
 ```powershell
 npm run typecheck
 npm test
@@ -38,10 +50,12 @@ git add .
 git commit -m "feat: improve mobile leaderboard"
 git push -u origin HEAD
 ```
+
 5. Open GitHub in the browser. Choose **Compare & pull request**. Explain the change in a sentence, attach a screenshot if applicable, and request your friend's review.
 6. Wait for approval and passing CI. The project owner will merge the PR into `main`.
 
 ## If you get stuck
+
 - `git clone` permission denied → accept invite, sign in with your own GitHub account.
 - `node` or `npm` not found → reopen PowerShell after installing Node.
 - `claude` not found → restart PowerShell after WinGet installation.
@@ -50,6 +64,7 @@ git push -u origin HEAD
 - Site shows Demo mode → expected until the project owner connects services.
 
 ## Safety checklist
+
 - Don't send passwords or API keys to Claude, GitHub issues or teammates by message.
 - Don't share your `.env.local`; keep it out of Git.
 - Don't modify Supabase or Clerk production settings without permission.

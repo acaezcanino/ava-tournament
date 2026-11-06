@@ -1,53 +1,126 @@
-# Deployment guide: GitHub → Vercel + Clerk + Supabase
+# Deployment guide: Supabase + Clerk + Vercel
 
-## Stage A — Publish the starter (no secrets needed)
-1. Owner: create a GitHub account, install Node LTS + Git + GitHub CLI. Extract ZIP and run `scripts/setup-owner.ps1` from PowerShell. This runs npm install, TypeScript and tournament tests, pushes a GitHub repo to `main` and optionally invites the teammate.
-2. Owner: log in at https://vercel.com/new using GitHub, import the repository, choose Next.js and deploy.
-3. Open the generated `*.vercel.app` URL. The page MUST show a banner identifying fictional demo data. You can practice result entries; changes are not persisted.
-4. Vercel Project Settings → Git: verify production branch `main`. Every eligible push/merge to `main` initiates a production build/deployment.
-5. To give the teammate access to code, invite them in GitHub repo Settings → Collaborators and accept the invitation on their account.
+This guide takes you from "demo only" to a live tournament site. Do one step at a time and tick it off. You do not need to understand everything; just follow the steps in order.
 
-**Vercel Hobby warning:** Hobby only deploys commits authored by the project owner under the documented Git author verification rules. Having two code authors with automatic production Git deployments is best handled using a Vercel Pro team. With Hobby, start with a deployment authored by the project owner and do not assume every teammate-authored merge deploys. A GitHub push is NOT proof of a successful Vercel deploy. See https://vercel.com/docs/git .
+**How the pieces fit**
 
-## Stage B — Enable authenticated, persistent real tournaments
-1. Create a Supabase project at https://supabase.com/dashboard. Project → SQL Editor → paste and run `supabase/schema.sql` as one migration. Ensure all tables and the three RPC functions exist.
-2. Get the Project URL and **service_role / secret** API key from Supabase project settings. Do not publish the server secret or use it in a client component. Supabase is the database here; Clerk owns login sessions (we are NOT using Supabase Auth).
-3. Create a Clerk application at https://dashboard.clerk.com/ with email-based sign-in enabled. Obtain publishable and secret keys.
-4. In local `.env.local` and Vercel Project Settings → Environment Variables configure all five variables shown in `.env.example`.
-5. Sign up with Clerk using the owner account. Retrieve the Clerk `user_...` ID from the Clerk dashboard and set `ADMIN_CLERK_USER_IDS=user_...`. For two organizers, separate with commas. Verify the second user is truly trusted before adding their ID.
-6. Verify Clerk application domains/redirects for both localhost and Vercel domain. On Vercel, redeploy to activate variables.
-7. Log in and open `/admin` to create a tournament. Add participants manually or let them join using the public `/t/<uuid>` URL, then press **Generate all pairings**. Confirm the schedule. Enter scores and optional PGN moves; public standings are computed from finalized match records.
-8. Public guests must be able to browse `/t/<uuid>` without logging in; unauthenticated guests must not be able to POST official results.
+- **Supabase** stores the data (tournaments, players, matches, results).
+- **Clerk** handles sign-in. Supabase Auth is NOT used.
+- **Vercel** hosts the website.
+- The browser never talks to Supabase directly. Only the server does, using a secret key.
 
-### Database schema overview
-- `tournaments`: metadata, status, capacity.
-- `players`: display name, optional Clerk user ID, optional imported chess rating.
-- `entries`: membership of players in tournaments; row lock prevents exceeding capacity in concurrent registration.
-- `matches`: round, board, white/black, result, PGN.
-- `result_audit`: result, editor, timestamp.
+**Demo mode:** with no environment variables at all, the site still works as a clearly labelled preview with fictional data. Nothing is saved. You can deploy to Vercel first (Part D) and add Supabase and Clerk later.
 
-Server route → Clerk session/allowlist → Supabase service role → Postgres RPC for atomic registration, schedule publish, and result finalization. This deliberately does NOT provide an anon-key Supabase browser client.
+---
 
-## Stage C — Two-person Git workflow
-- Each developer checks out `main`, pulls it, creates a `feat/my-change` branch using `scripts/new-feature.ps1`.
-- Develop with Claude Code; run tests and `npm run build`.
-- Push the feature branch, open a pull request, have the other developer review it, merge only after CI success.
-- `main` triggers a production deployment for authorized Vercel commit authors. PRs may generate preview deployments when Git permissions allow.
-- Keep Vercel and Supabase production keys limited to trusted admins. The novice teammate does not need the service role key to work on public UI in demo mode.
+## Part A. Supabase (the database)
 
-**GitHub branch protection:** Public GitHub repositories can enforce branch protection on Free; private repository enforceability depends on your GitHub plan. Set branch rules/rulesets to require pull requests and successful `verify` CI where available. Regardless of enforceability, agree not to push to main directly.
+1. Go to https://supabase.com/dashboard and sign in (GitHub login is fine).
+2. Click **New project**. Pick a name (for example `ava-tournament`), choose a region close to you, and set a database password. Save the password in a password manager. Wait until the project finishes setting up.
+3. **Decide which case you are in.**
+   - **Case 1, a brand-new project (recommended).** Skip to step 5.
+   - **Case 2, you used the old Vite prototype and may have already run its schema in this project.** Do step 4 first.
+4. **Old prototype schema (read carefully).** The old prototype (`legacy/vite-supabase-prototype/supabase/schema.sql`) created tables with the same names as the new app (`players`, `entries`, `tournaments`) but different columns. They cannot be mixed. The new `supabase/schema.sql` detects this and stops with a clear error before changing anything. Choose ONE option:
+   - **Option 1 (safest): use a new Supabase project.** Create another project and continue with step 5 there. Your old project stays untouched.
+   - **Option 2: wipe the old tables in this project.** Only if the old tables hold no data you need.
+     1. In Supabase open **Table Editor**, look at `players`, `tournaments`, `games`. Do they contain real members or results?
+     2. If yes, export each table first: Table Editor, open the table, then **Export** to CSV. You can also check **Database, Backups**.
+     3. When you are sure, open **SQL Editor, New query**, paste the whole contents of `supabase/reset_old_prototype.sql`, and click **Run**. It permanently deletes the old tables, policies and functions (`is_admin`, `set_player_pin`, `member_login`). There is no undo.
+5. Open **SQL Editor, New query**, paste the whole contents of `supabase/schema.sql`, and click **Run**. You should see "Success". It is safe to run again later.
+6. Check it worked: open **Table Editor**. You should see `tournaments`, `players`, `entries`, `matches`, `result_audit`, each marked with RLS enabled.
+7. Get your keys: **Project Settings, API** (or "API Keys" in newer dashboards).
+   - **Project URL** (looks like `https://abcd1234.supabase.co`) is your `SUPABASE_URL`.
+   - The **service_role** key (labelled "secret" in newer dashboards) is your `SUPABASE_SERVICE_ROLE_KEY`.
+8. **Keep the service_role key secret.** It bypasses all database protection. Never put it in a variable starting with `NEXT_PUBLIC_`, never paste it in chat, GitHub issues or code, and never commit it.
 
-## Release smoke test
-- Home loads with status banner and expected player count.
-- Eight players produce 28 unique games in seven rounds. Seven players produce 21 games in seven rounds, with one bye per round.
-- All round pairings remain fixed after score entry.
-- White win = 1, draw = 0.5, Black win = 1 for Black.
-- Entering official results requires a Clerk admin account.
-- Public spectator cannot record or change an official result.
-- PGN invalid notation is rejected, valid castling, en passant, promotions are legal through chess.js.
-- A repeat submission for an already finalized match fails cleanly.
-- `.env.local` and service role tokens are absent from the repository and client bundle.
-- GitHub CI has passed and Vercel deployment is **Ready**, not merely queued.
+**Note:** the old prototype used `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY` (the public anon key in the browser). That setup is replaced. The new app does not use the anon key at all; any old `VITE_*` variables can be deleted.
 
-## Real-world deployment caution
-The starter is not a full anti-cheat or tournament-adjudication product. For public events, add abuse controls, privacy notices, backups, audit-driven corrections, uptime/availability planning, and organizer review of pairing and tie-break policy before relying on it for prizes or ratings.
+---
+
+## Part B. Clerk (sign-in)
+
+1. Go to https://dashboard.clerk.com and sign in.
+2. Click **Create application**. Name it, and enable **Email** sign-in (add Google if you like). Create it.
+3. Open **API keys**. Copy:
+   - **Publishable key** (starts with `pk_`) is `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`.
+   - **Secret key** (starts with `sk_`) is `CLERK_SECRET_KEY`. Keep it private.
+4. Find **your own Clerk user ID**, needed for `ADMIN_CLERK_USER_IDS`:
+   1. Finish Part C and run the site locally, then sign up on it with the account you will use as admin. (If you prefer, sign up later and come back to this step.)
+   2. In the Clerk dashboard open **Users** and click your user.
+   3. Copy the **User ID** (starts with `user_`).
+5. `ADMIN_CLERK_USER_IDS` is a comma-separated list, for example `user_abc123,user_def456`. Only people in this list can open `/admin` or submit official results. Add only people you fully trust.
+6. Later, after Vercel gives you a domain (Part D), check in Clerk under **Domains** or **Paths** that your Vercel domain is allowed. Development instances work on `localhost`.
+
+---
+
+## Part C. Local setup (`.env.local`)
+
+1. In the project folder, copy `.env.example` to a new file named `.env.local`.
+2. Fill in the five values:
+   ```
+   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_...
+   CLERK_SECRET_KEY=sk_...
+   ADMIN_CLERK_USER_IDS=user_...
+   SUPABASE_URL=https://....supabase.co
+   SUPABASE_SERVICE_ROLE_KEY=...
+   ```
+   (Leave `ADMIN_CLERK_USER_IDS` empty for now if you do not know your user ID yet.)
+3. `.env.local` is git-ignored. Never commit it.
+4. Install and start: `npm install`, then `npm run dev`, and open http://localhost:3000.
+5. If you did not have your user ID yet: sign in, copy your ID from Clerk (Part B step 4), put it in `.env.local`, and restart `npm run dev`.
+
+---
+
+## Part D. Vercel (hosting)
+
+1. Go to https://vercel.com/new and sign in with GitHub.
+2. Under **Import Git Repository** choose **acaezcanino/ava-tournament** (grant Vercel access to it if asked).
+3. Set **Framework Preset** to **Next.js**. Leave build and output settings at their defaults.
+4. Open **Environment Variables** and add all five names from `.env.example` with the same values as `.env.local`. Add them for Production (and Preview if you want preview deployments to work live). Do not add `NEXT_PUBLIC_` to the Supabase or Clerk secret names.
+5. Click **Deploy**.
+6. After deploying, open **Project Settings, Git** and confirm the **Production Branch** is `main`. Every merge to `main` deploys to production.
+7. If you add or change variables later, **redeploy** (Deployments, the three dots, Redeploy) so they take effect.
+8. Add your Vercel domain in Clerk (Part B step 6).
+
+**Vercel Hobby warning:** Hobby only deploys commits authored by the project owner. If two people author commits, consider a Vercel Pro team. A GitHub push is not proof of a successful deploy; check the deployment says **Ready**. See https://vercel.com/docs/git
+
+---
+
+## Part E. Verification checklist
+
+Go through these on the deployed site.
+
+- [ ] Home page loads. If Supabase or Clerk is not configured, it shows the demo banner (fictional data).
+- [ ] After configuring everything, the demo banner is gone and the page shows live data.
+- [ ] Signed out, you cannot open `/admin` and visiting it does not show the console.
+- [ ] Signed in as an admin, `/admin` opens. Signed in as a non-admin, it does not.
+- [ ] Create a tournament in `/admin`. Add at least 4 players (optionally with a rating). Removing a player works while registration is open.
+- [ ] Press **Generate all pairings**. 8 players give 28 games over 7 rounds; 7 players give 21 games with one bye per round. Players can no longer be removed.
+- [ ] Enter a result (with or without PGN). Standings update; entering the same match again is refused.
+- [ ] A signed-out visitor can open `/t/<tournament-id>` and `/api/tournaments/<tournament-id>` (public read, no secrets), but cannot post results (the API returns 403).
+- [ ] In Supabase Table Editor, `result_audit` has a row for each result with the admin's user ID.
+- [ ] `.env.local` is not in git, and the service_role key is not in the repository or browser bundle.
+- [ ] GitHub CI passed and the Vercel deployment is **Ready**.
+
+---
+
+## API error codes (for developers)
+
+| Status | Meaning                                                                         |
+| ------ | ------------------------------------------------------------------------------- |
+| 400    | Invalid input (message explains which field)                                    |
+| 401    | Not signed in (public registration)                                             |
+| 403    | Not an admin (admin routes)                                                     |
+| 404    | Tournament, player or match not found                                           |
+| 409    | Conflict: registration closed or full, pairings locked, match already finalized |
+| 503    | Supabase or Clerk is not configured                                             |
+
+## Two-person Git workflow
+
+- Work on a `feat/my-change` branch (see `scripts/new-feature.ps1`), run tests and `npm run build`, open a pull request, and have the other person review it. Merge only after CI passes. Never push directly to `main`.
+- Do not run destructive database changes (such as `reset_old_prototype.sql`) without the project owner's approval.
+- Keep production keys limited to trusted admins. A teammate working on public UI only needs demo mode.
+
+## Real-world caution
+
+This app is not a full anti-cheat or adjudication product. For public events, add abuse controls, privacy notices, backups, and have organizers review pairings and the tiebreak policy before relying on it for prizes or ratings.

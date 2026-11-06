@@ -1,25 +1,280 @@
 "use client";
-import { Chess, type Square } from "chess.js";
+
+import { Chess, type Move, type Square } from "chess.js";
 import { useMemo, useState } from "react";
-const glyph:Record<string,string>={wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"};
-const files="abcdefgh";
-function readGame(pgn:string) { const game=new Chess(); if(pgn.trim()) game.loadPgn(pgn); return game; }
-export function MoveRecorder({initialPgn="",readOnly=false,onChange}:{initialPgn?:string;readOnly?:boolean;onChange?:(pgn:string)=>void}) {
-  const [pgn,setPgn]=useState(initialPgn), [selected,setSelected]=useState<Square|null>(null);
-  const [promotion,setPromotion]=useState<"q"|"r"|"b"|"n">("q");
-  const [cursor,setCursor]=useState<number|null>(null);
-  const [message,setMessage]=useState("");
-  const parsed=useMemo(()=>{try{const g=readGame(pgn);return {error:"",moves:g.history(),full:g};}catch{return {error:"Invalid PGN",moves:[] as string[],full:new Chess()};}},[pgn]);
-  const replay=useMemo(()=>{const g=new Chess();const count=cursor===null?parsed.moves.length:cursor;for(const move of parsed.moves.slice(0,count)) g.move(move);return g;},[parsed,cursor]);
-  const playSquare=(square:Square)=>{
-    if(readOnly||parsed.error)return;
-    const g=readGame(pgn);
-    if(!selected){if(g.get(square)?.color===g.turn())setSelected(square);return;}
-    if(selected===square){setSelected(null);return;}
-    try{g.move({from:selected,to:square,promotion});const next=g.pgn();setPgn(next);onChange?.(next);setCursor(null);setSelected(null);setMessage("");}
-    catch {setSelected(g.get(square)?.color===g.turn()?square:null);setMessage("Illegal move. Select a piece and its legal destination.");}
-  };
-  const undo=()=>{const g=readGame(pgn);g.undo();const next=g.pgn();setPgn(next);onChange?.(next);setSelected(null);setCursor(null);};
-  const copy=async()=>{try{await navigator.clipboard.writeText(pgn);setMessage("PGN copied.");}catch{setMessage("Clipboard unavailable. Copy from the PGN field.");}};
-  return <div className="recorder"><div className="chessBoard" role="group" aria-label="Chessboard, white at bottom">{Array.from({length:64},(_,i)=>{const row=Math.floor(i/8),col=i%8,sq=(files[col]+(8-row)) as Square;const piece=replay.get(sq);const color=(row+col)%2===0?"lightSquare":"darkSquare";return <button type="button" disabled={readOnly} key={sq} title={sq} aria-label={sq+(piece?` ${piece.color} ${piece.type}`:"")} className={`chessSquare ${color} ${selected===sq?"selectedSquare":""}`} onClick={()=>playSquare(sq)}><span className={piece?.color==="w"?"whiteGlyph":"blackGlyph"}>{piece?glyph[piece.color+piece.type]:""}</span>{col===0&&<small className="rankLabel">{8-row}</small>}{row===7&&<small className="fileLabel">{files[col]}</small>}</button>})}</div><div className="moveAside"><div className="panelHead"><h4>{readOnly?"Recorded moves":"Record moves"}</h4><span>{parsed.moves.length} ply</span></div><p className="tiny muted">{readOnly?"Replay the saved notation.":"Click a piece, then its destination. Validate moves before saving the match result."}</p><div className="moveHistory">{parsed.moves.length?parsed.moves.map((move,i)=><button type="button" key={i} className={cursor===i+1?"moveActive":""} onClick={()=>setCursor(i+1)}>{i%2===0?`${Math.floor(i/2)+1}. `:""}{move}</button>):<span className="muted">No moves recorded yet.</span>}</div><div className="moveActions"><button type="button" className="smallButton" onClick={()=>setCursor(Math.max(0,(cursor??parsed.moves.length)-1))}>◀</button><button type="button" className="smallButton" onClick={()=>setCursor(Math.min(parsed.moves.length,(cursor??parsed.moves.length)+1))}>▶</button><button type="button" className="smallButton" onClick={()=>setCursor(null)}>Latest</button>{!readOnly&&<><button type="button" className="smallButton" onClick={undo}>Undo</button><button type="button" className="smallButton" onClick={copy}>Copy PGN</button></>}</div>{!readOnly&&<><label className="tiny" htmlFor="promotion">Promotion piece</label><select id="promotion" value={promotion} onChange={e=>setPromotion(e.target.value as "q"|"r"|"b"|"n")}><option value="q">Queen</option><option value="r">Rook</option><option value="b">Bishop</option><option value="n">Knight</option></select><label className="tiny" htmlFor="pgn-input">Import or edit PGN</label><textarea id="pgn-input" rows={3} value={pgn} onChange={e=>{setPgn(e.target.value);onChange?.(e.target.value);setCursor(null)}} placeholder="1. e4 e5 2. Nf3 Nc6" /></>}{(message||parsed.error)&&<p className="tiny">{message||parsed.error}</p>}</div></div>;
+
+type PromotionPiece = "q" | "r" | "b" | "n";
+
+const GLYPHS: Record<string, string> = {
+  wk: "♔",
+  wq: "♕",
+  wr: "♖",
+  wb: "♗",
+  wn: "♘",
+  wp: "♙",
+  bk: "♚",
+  bq: "♛",
+  br: "♜",
+  bb: "♝",
+  bn: "♞",
+  bp: "♟",
+};
+
+const FILES = "abcdefgh";
+const RANKS = [8, 7, 6, 5, 4, 3, 2, 1];
+
+function readGame(pgn: string): Chess {
+  const game = new Chess();
+  if (pgn.trim()) game.loadPgn(pgn);
+  return game;
+}
+
+type Parsed = { error: string; moves: Move[] };
+
+function parsePgn(pgn: string): Parsed {
+  try {
+    return { error: "", moves: readGame(pgn).history({ verbose: true }) };
+  } catch {
+    return { error: "Invalid PGN", moves: [] };
+  }
+}
+
+type Props = {
+  initialPgn?: string;
+  readOnly?: boolean;
+  onChange?: (pgn: string) => void;
+};
+
+export function MoveRecorder({ initialPgn = "", readOnly = false, onChange }: Props) {
+  const [pgn, setPgn] = useState(initialPgn);
+  const [selected, setSelected] = useState<Square | null>(null);
+  const [promotion, setPromotion] = useState<PromotionPiece>("q");
+  // null means "show the latest position"
+  const [cursor, setCursor] = useState<number | null>(null);
+  const [flipped, setFlipped] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const parsed = useMemo(() => parsePgn(pgn), [pgn]);
+  const total = parsed.moves.length;
+  const shown = cursor === null ? total : cursor;
+
+  const replay = useMemo(() => {
+    const game = new Chess();
+    for (const move of parsed.moves.slice(0, shown)) game.move(move.san);
+    return game;
+  }, [parsed, shown]);
+
+  const lastMove = shown > 0 ? parsed.moves[shown - 1] : null;
+
+  const legalTargets = useMemo(() => {
+    if (!selected || cursor !== null) return new Set<string>();
+    return new Set(replay.moves({ square: selected, verbose: true }).map((m) => m.to));
+  }, [selected, cursor, replay]);
+
+  function commit(next: string) {
+    setPgn(next);
+    onChange?.(next);
+  }
+
+  function playSquare(square: Square) {
+    if (readOnly || parsed.error) return;
+    if (cursor !== null) {
+      setMessage("Press Latest before recording more moves.");
+      return;
+    }
+    const game = readGame(pgn);
+    if (!selected) {
+      if (game.get(square)?.color === game.turn()) setSelected(square);
+      return;
+    }
+    if (selected === square) {
+      setSelected(null);
+      return;
+    }
+    try {
+      game.move({ from: selected, to: square, promotion });
+      commit(game.pgn());
+      setSelected(null);
+      setMessage("");
+    } catch {
+      setSelected(game.get(square)?.color === game.turn() ? square : null);
+      setMessage("Illegal move. Select a piece and its legal destination.");
+    }
+  }
+
+  function undo() {
+    const game = readGame(pgn);
+    game.undo();
+    commit(game.pgn());
+    setSelected(null);
+    setCursor(null);
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(pgn);
+      setMessage("PGN copied.");
+    } catch {
+      setMessage("Clipboard unavailable. Copy from the PGN field.");
+    }
+  }
+
+  const ranks = flipped ? [...RANKS].reverse() : RANKS;
+  const files = flipped ? [...FILES].reverse() : [...FILES];
+
+  return (
+    <div className="recorder">
+      <div className="boardWrap">
+        <div
+          className="chessBoard"
+          role="group"
+          aria-label={`Chessboard, ${flipped ? "black" : "white"} at bottom`}
+        >
+          {ranks.map((rank, row) =>
+            files.map((file, col) => {
+              const sq = `${file}${rank}` as Square;
+              const piece = replay.get(sq);
+              const shade = (FILES.indexOf(file) + rank) % 2 === 0 ? "lightSquare" : "darkSquare";
+              const classes = [
+                "chessSquare",
+                shade,
+                selected === sq ? "selectedSquare" : "",
+                legalTargets.has(sq) ? "legalTarget" : "",
+                lastMove && (lastMove.from === sq || lastMove.to === sq) ? "lastMove" : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
+              return (
+                <button
+                  type="button"
+                  key={sq}
+                  disabled={readOnly}
+                  title={sq}
+                  aria-label={
+                    sq + (piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : "")
+                  }
+                  className={classes}
+                  onClick={() => playSquare(sq)}
+                >
+                  <span className={piece?.color === "w" ? "whiteGlyph" : "blackGlyph"}>
+                    {piece ? GLYPHS[piece.color + piece.type] : ""}
+                  </span>
+                  {col === 0 && <small className="rankLabel">{rank}</small>}
+                  {row === 7 && <small className="fileLabel">{file}</small>}
+                </button>
+              );
+            }),
+          )}
+        </div>
+      </div>
+
+      <div className="moveAside">
+        <div className="panelHead">
+          <h4>{readOnly ? "Recorded moves" : "Record moves"}</h4>
+          <span>{total} ply</span>
+        </div>
+        <p className="tiny muted">
+          {readOnly
+            ? "Replay the saved notation."
+            : "Click a piece, then its destination. Moves are checked for legality; the game itself is played over the board."}
+        </p>
+
+        <div className="moveHistory">
+          {total ? (
+            parsed.moves.map((move, i) => (
+              <button
+                type="button"
+                key={i}
+                className={shown === i + 1 ? "moveActive" : ""}
+                aria-current={shown === i + 1 ? "step" : undefined}
+                onClick={() => setCursor(i + 1)}
+              >
+                {i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ""}
+                {move.san}
+              </button>
+            ))
+          ) : (
+            <span className="muted">No moves recorded yet.</span>
+          )}
+        </div>
+
+        <div className="moveActions">
+          <button
+            type="button"
+            className="smallButton"
+            aria-label="Previous move"
+            disabled={shown === 0}
+            onClick={() => setCursor(Math.max(0, shown - 1))}
+          >
+            ◀
+          </button>
+          <button
+            type="button"
+            className="smallButton"
+            aria-label="Next move"
+            disabled={shown >= total}
+            onClick={() => setCursor(Math.min(total, shown + 1))}
+          >
+            ▶
+          </button>
+          <button type="button" className="smallButton" onClick={() => setCursor(null)}>
+            Latest
+          </button>
+          <button
+            type="button"
+            className="smallButton"
+            aria-pressed={flipped}
+            onClick={() => setFlipped((f) => !f)}
+          >
+            Flip board
+          </button>
+          {!readOnly && (
+            <>
+              <button type="button" className="smallButton" onClick={undo} disabled={total === 0}>
+                Undo
+              </button>
+              <button type="button" className="smallButton" onClick={copy}>
+                Copy PGN
+              </button>
+            </>
+          )}
+        </div>
+
+        {!readOnly && (
+          <>
+            <label htmlFor="promotion">Promotion piece</label>
+            <select
+              id="promotion"
+              value={promotion}
+              onChange={(e) => setPromotion(e.target.value as PromotionPiece)}
+            >
+              <option value="q">Queen</option>
+              <option value="r">Rook</option>
+              <option value="b">Bishop</option>
+              <option value="n">Knight</option>
+            </select>
+
+            <label htmlFor="pgn-input">Import or edit PGN</label>
+            <textarea
+              id="pgn-input"
+              rows={3}
+              value={pgn}
+              onChange={(e) => {
+                commit(e.target.value);
+                setCursor(null);
+                setSelected(null);
+              }}
+              placeholder="1. e4 e5 2. Nf3 Nc6"
+            />
+          </>
+        )}
+
+        {(message || parsed.error) && (
+          <p className="tiny" role="status">
+            {message || parsed.error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
 }

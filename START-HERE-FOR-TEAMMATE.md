@@ -3,6 +3,7 @@
 You can use **Claude Code** to do most of the coding. Your job is to check what it proposes, test locally, and submit a GitHub pull request so your teammate can review it. You do **not** need to know Next.js to get started.
 
 ## First: important distinction
+
 - The `.zip` is a **starter codebase**, NOT a live website or an already-created GitHub repository.
 - The project owner must create the GitHub repo and deploy it to Vercel (see `docs/DEPLOYMENT.md`).
 - You should have your own GitHub account. Accept your collaborator invitation before cloning.
@@ -63,6 +64,7 @@ git status
 Claude may create and test code, but it **cannot substitute for the project owner's approval** to access GitHub/Vercel/Clerk/Supabase or prove a production deployment works unless the necessary accounts are connected.
 
 ## Where to find help
+
 - `CLAUDE.md` — project rules that Claude should follow.
 - `docs/TEAMMATE_GUIDE.md` — day-to-day workflow and beginner troubleshooting.
 - `docs/IMPLEMENTATION_PLAN.md` — prioritized backlog and missing features.

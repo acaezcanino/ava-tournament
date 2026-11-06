@@ -6,12 +6,14 @@ You are helping a beginner student integrate a round-robin chess tournament appl
 - Reference starter (read files here; don't edit this): `{{STARTER_REPO}}`
 
 ## Inspect first
+
 1. Read this repository's `README.md`, `package.json`, lockfiles, `CLAUDE.md` (if present), and any app directories. Read `docs/chess-integration/INTEGRATION_REPORT.md`.
 2. Read the starter's `CLAUDE.md`, `README.md`, and `docs/IMPLEMENTATION_PLAN.md`. The starter is a reference, NOT a drop-in replacement.
 3. Explain in simple language which code already exists, which features are missing, and whether the repo is a Next.js application already.
 4. List changes needed to reach a buildable demonstration. Identify any conflicts between existing code and reference modules before editing.
 
 ## Desired architecture and features
+
 - Next.js App Router + TypeScript, using the current supported versions compatible with the existing repo.
 - Two UIs: public tournament, participants, round-robin rounds/pairings, standings; private organizer dashboard with manual result entry.
 - In-person games only; optional manual PGN move recorder using chess.js. Do NOT attempt to synchronize a physical board automatically.
@@ -21,6 +23,7 @@ You are helping a beginner student integrate a round-robin chess tournament appl
 - Clerk sign-in and Supabase persistence are a LATER milestone; first get a functioning honest DEMO, then integrate those services carefully with the owner.
 
 ## Safety and collaboration rules
+
 - This is a Git repository with existing content. **Never overwrite existing files indiscriminately, delete code, replace `.git`, reset history, force push, or push to `main`.**
 - You are already on a `feat/` branch. Keep work on this branch. Never use tokens or keys in source, comments or commits.
 - Integrate in small logical commits. If a package.json exists, MERGE needed dependencies/scripts rather than replacing the file. Do not copy incompatible versions without checking.
@@ -29,6 +32,7 @@ You are helping a beginner student integrate a round-robin chess tournament appl
 - Ask before irreversible or external actions (GitHub pushes, production deploys, migrations, credential changes). Ordinary code edits and local tests can proceed.
 
 ## Deliverables
+
 1. Repo organized into understandable folders, without losing existing code.
 2. Working local Next.js demo with chess rounds, standings, next opponent from schedule, and admin UI mock result entry.
 3. `npm run typecheck`, `npm run test`, `npm run lint`, and `npm run build` (where scripts are present): run and fix errors. Set up Prettier only after checking existing formatter; provide `npm run format` and `npm run format:check` where appropriate.
