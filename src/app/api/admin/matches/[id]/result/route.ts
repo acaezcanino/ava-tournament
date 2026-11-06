@@ -1,0 +1,62 @@
+import { Chess } from "chess.js";
+import { z } from "zod";
+import { getDb } from "@/lib/db";
+import {
+  dbError,
+  fail,
+  isUuid,
+  ok,
+  parseBody,
+  requireAdmin,
+  unexpected,
+} from "../../../../_lib/http";
+
+const payload = z.object({
+  result: z.enum(["1-0", "0-1", "1/2-1/2", "forfeit-white", "forfeit-black"]),
+  pgn: z.string().max(40000).default(""),
+});
+
+/**
+ * POST /api/admin/matches/[id]/result
+ * Records the official result (admins only). Finalization and the audit row
+ * are written atomically by the finalize_match database function, and a match
+ * can be finalized only once.
+ */
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const admin = await requireAdmin();
+  if ("response" in admin) return admin.response;
+
+  const { id } = await params;
+  if (!isUuid(id)) return fail(404, "Match not found.");
+
+  const body = await parseBody(req, payload);
+  if ("response" in body) return body.response;
+  const { result, pgn } = body.data;
+
+  // Optional PGN: must be legal and must not contradict the selected result.
+  if (pgn.trim()) {
+    try {
+      const game = new Chess();
+      game.loadPgn(pgn);
+      const declared = game.header().Result;
+      if (declared && declared !== "*" && declared !== result) {
+        return fail(400, "PGN result does not match the selected result.");
+      }
+    } catch (e) {
+      return fail(400, `Invalid PGN: ${e instanceof Error ? e.message : "could not be parsed"}`);
+    }
+  }
+
+  try {
+    const { error } = await getDb().rpc("finalize_match", {
+      p_match: id,
+      p_result: result,
+      p_pgn: pgn.trim() ? pgn : null,
+      p_editor: admin.adminId,
+    });
+    if (error) return dbError(error);
+    return ok({ message: "Official result recorded. Standings updated." });
+  } catch (e) {
+    return unexpected(e);
+  }
+}
