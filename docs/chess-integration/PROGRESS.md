@@ -1,6 +1,10 @@
 # Progress — chess round-robin integration
 
-## Current update: organizer event lifecycle
+## Current status: ready for the owner to merge
+
+All work is in PR #5, which targets `main` and includes the earlier PR #4 commits. The remaining steps are in `docs/OWNER_GO_LIVE.md`. Real Clerk sign-in, a real Supabase project and a Vercel build of this code are still untested.
+
+## Earlier update: organizer event lifecycle
 
 Branch: `feat/codex-main-local-verification`, updating draft PR #4. Main remains at `85c7cb3`. No remote SQL, main merge or production deployment was performed.
 

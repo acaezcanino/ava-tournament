@@ -11,6 +11,8 @@ This guide takes you from "demo only" to a live tournament site. Do one step at 
 
 **Demo mode:** with no environment variables at all, the site works as a clearly labelled preview with fictional data. Practice events are saved in the current browser only; no official database records are changed. The public `/practice` route remains available even after real services are enabled. Deployment still requires owner approval.
 
+**Project owner:** follow [OWNER_GO_LIVE.md](OWNER_GO_LIVE.md). It is the shortest path and skips the local setup. This guide has the detail behind each step.
+
 **The short version, in order**
 
 1. Create a new Supabase project and run `supabase/schema.sql` (Part A).
@@ -57,7 +59,7 @@ This guide takes you from "demo only" to a live tournament site. Do one step at 
    2. In the Clerk dashboard open **Users** and click your user.
    3. Copy the **User ID** (starts with `user_`).
 5. `ADMIN_CLERK_USER_IDS` is a comma-separated list, for example `user_abc123,user_def456`. Only people in this list can open `/admin` or submit official results. Add only people you fully trust.
-6. Later, after Vercel gives you a domain (Part D), check in Clerk under **Domains** or **Paths** that your Vercel domain is allowed. Development instances work on `localhost`.
+6. On a `vercel.app` address, use Clerk's **development** keys (`pk_test_`, `sk_test_`). Production keys need a domain you own and do not work on `vercel.app`. Development instances allow up to 100 users, and users do not transfer to a production instance. If you later add your own domain, add it to a Clerk production instance and replace both keys.
 
 ---
 
@@ -88,6 +90,8 @@ Participant editing and event cancellation also require `entries.player_snapshot
 
 ## Part D. Vercel (hosting)
 
+The `ava-tournament` project already exists on the owner's Vercel account, so for this repo start at step 4 under **Settings, Environment Variables**, then redeploy. Steps 1-3 are only for a new Vercel project.
+
 1. Go to https://vercel.com/new and sign in with GitHub.
 2. Under **Import Git Repository** choose **acaezcanino/ava-tournament** (grant Vercel access to it if asked).
 3. Set **Framework Preset** to **Next.js**. Leave build and output settings at their defaults.
@@ -95,9 +99,8 @@ Participant editing and event cancellation also require `entries.player_snapshot
 5. Click **Deploy**.
 6. After deploying, open **Project Settings, Git** and confirm the **Production Branch** is `main`. Every merge to `main` deploys to production.
 7. If you add or change variables later, **redeploy** (Deployments, the three dots, Redeploy) so they take effect.
-8. Add your Vercel domain in Clerk (Part B step 6).
 
-**Vercel Hobby warning:** Hobby only deploys commits authored by the project owner. If two people author commits, consider a Vercel Pro team. A GitHub push is not proof of a successful deploy; check the deployment says **Ready**. See https://vercel.com/docs/git
+**Vercel Hobby warning:** Hobby only deploys commits authored by the project owner. If two people author commits, consider a Vercel Pro team, or have the owner merge with **Create a merge commit** so the commit on `main` is theirs. A GitHub push is not proof of a successful deploy; check the deployment says **Ready**. See https://vercel.com/docs/git
 
 ---
 

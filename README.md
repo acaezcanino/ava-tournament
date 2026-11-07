@@ -73,7 +73,8 @@ legacy/             Earlier prototypes, kept for reference (not used by the app)
 
 ## Going live (Supabase + Clerk + Vercel)
 
-Follow [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) step by step. Copy `.env.example` to
+The project owner can follow the short [`docs/OWNER_GO_LIVE.md`](docs/OWNER_GO_LIVE.md) checklist.
+For the detail, follow [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) step by step. Copy `.env.example` to
 `.env.local` for local secrets — **never commit `.env.local`** and never put the Supabase
 service-role key or Clerk secret key in a `NEXT_PUBLIC_` variable.
 
