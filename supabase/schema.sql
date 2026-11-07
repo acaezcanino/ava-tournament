@@ -94,6 +94,7 @@ create table if not exists public.matches (
 -- The old-prototype guard above must pass before these statements run.
 alter table public.tournaments add column if not exists settings jsonb not null default '{}';
 alter table public.matches add column if not exists pool_number int not null default 1 check (pool_number between 1 and 64);
+alter table public.matches add column if not exists started_at timestamptz;
 alter table public.entries add column if not exists player_snapshot jsonb not null default '{}';
 update public.entries e set player_snapshot=jsonb_build_object('name',p.name,'rating',p.rating)
   from public.players p where e.player_id=p.id and e.player_snapshot='{}'::jsonb;
@@ -113,6 +114,8 @@ create table if not exists public.event_audit (
 alter table public.event_audit enable row level security;
 revoke all on public.event_audit from public,anon,authenticated;
 create index if not exists event_audit_tournament_idx on public.event_audit(tournament_id,created_at);
+alter table public.event_audit drop constraint if exists event_audit_action_check;
+alter table public.event_audit add constraint event_audit_action_check check(action in ('player_updated','cancelled','round_started'));
 
 create or replace function public.update_event_player(p_tournament uuid,p_player uuid,p_name text,p_rating int,p_editor text)
 returns void language plpgsql security definer set search_path='' as $$
@@ -149,6 +152,32 @@ revoke all on function public.update_event_player(uuid,uuid,text,int,text) from 
 revoke all on function public.cancel_tournament(uuid,text,text,text) from public,anon,authenticated;
 grant execute on function public.update_event_player(uuid,uuid,text,int,text) to service_role;
 grant execute on function public.cancel_tournament(uuid,text,text,text) to service_role;
+
+-- Organizers start a whole round at once: every open, unstarted game in it (all pools) gets a
+-- start time. Display only: results, revisions and pairings are never touched.
+create or replace function public.start_round(p_tournament uuid,p_round int,p_editor text)
+returns void language plpgsql security definer set search_path='' as $$
+declare current_status text; total int; opened int;
+begin
+  select status into current_status from public.tournaments where id=p_tournament for update;
+  if not found then raise exception 'Tournament not found' using errcode='AV404'; end if;
+  if current_status<>'active' then raise exception 'Rounds can only be started in an active event' using errcode='AV409'; end if;
+  if p_editor is null or length(p_editor)<3 then raise exception 'Invalid admin'; end if;
+  select count(*) into total from public.matches where tournament_id=p_tournament and round_number=p_round;
+  if total=0 then raise exception 'Round not found' using errcode='AV404'; end if;
+  if exists(select 1 from public.matches where tournament_id=p_tournament and round_number<p_round and result is null and started_at is null) then
+    raise exception 'Start the earlier round first' using errcode='AV409';
+  end if;
+  update public.matches set started_at=now()
+    where tournament_id=p_tournament and round_number=p_round and result is null and started_at is null;
+  get diagnostics opened = row_count;
+  if opened=0 then raise exception 'Round % is already started', p_round using errcode='AV409'; end if;
+  insert into public.event_audit(tournament_id,action,description,details,edited_by)
+    values(p_tournament,'round_started',format('Round %s started.',p_round),jsonb_build_object('round',p_round,'games_started',opened),p_editor);
+end;
+$$;
+revoke all on function public.start_round(uuid,int,text) from public,anon,authenticated;
+grant execute on function public.start_round(uuid,int,text) to service_role;
 
 -- Settings and roster changes take the same event lock as schedule publication.
 create or replace function public.update_tournament_settings(p_tournament uuid, p_name text, p_venue text, p_settings jsonb)

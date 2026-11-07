@@ -30,9 +30,9 @@ it("gives spectators, players and organizers a clear starting path", () => {
       .getAttribute("href"),
   ).toBe("/practice");
   expect(screen.getByRole("link", { name: "View the tournament" }).getAttribute("href")).toBe(
-    "/#pairings",
+    "/#event",
   );
-  expect(screen.getByRole("link", { name: "Find my next opponent" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "Find my board" }).getAttribute("href")).toBe(
     "/#follow-player",
   );
   expect(screen.getByRole("link", { name: "Open organizer dashboard" }).getAttribute("href")).toBe(
@@ -63,7 +63,7 @@ it("helps a new organizer publish a sample event without typing a roster", async
     screen
       .getByRole("region", { name: "Organizer progress" })
       .querySelector('[aria-current="step"]')?.textContent,
-  ).toContain("Record results");
+  ).toContain("Run rounds");
 });
 it("offers sign-in to signed-out organizers and explains denied access to non-admins", () => {
   const view = render(createElement(OrganizerAccess));

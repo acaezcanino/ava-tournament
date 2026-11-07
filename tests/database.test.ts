@@ -357,6 +357,72 @@ describe("settings and publication on embedded Postgres", () => {
       await db.exec("reset role;");
     }
   });
+  it("starts a whole round once, in order, without touching results or pairings", async () => {
+    const e = await event(8, 2);
+    await expect(db.query("select start_round($1,1,'user_admin')", [e.id])).rejects.toThrow(
+      /active/,
+    );
+    await publish(e.id, e.players, e.settings);
+    await expect(db.query("select start_round($1,2,'user_admin')", [e.id])).rejects.toThrow(
+      /earlier round/,
+    );
+    await expect(db.query("select start_round($1,99,'user_admin')", [e.id])).rejects.toThrow(
+      /not found/,
+    );
+    await expect(db.query("select start_round(gen_random_uuid(),1,'user_admin')")).rejects.toThrow(
+      /Tournament not found/,
+    );
+    const { rows: first } = await db.query<{ id: string }>(
+      "select id from matches where round_number=1 order by pool_number,board_number",
+    );
+    await db.query("select finalize_match($1,'1-0',null,'user_admin')", [first[0].id]);
+    const frozen =
+      "select id,round_number,board_number,pool_number,white_player_id,black_player_id,result,pgn,revision from matches order by id";
+    const before = (await db.query(frozen)).rows;
+    const revisions = (await db.query("select * from result_audit order by id")).rows;
+    await db.query("select start_round($1,1,'user_admin')", [e.id]);
+    const started = (
+      await db.query<{ n: number; pools: number }>(
+        "select count(*)::int n,count(distinct pool_number)::int pools from matches where round_number=1 and started_at is not null",
+      )
+    ).rows[0];
+    expect(started.n).toBe(first.length - 1);
+    expect(started.pools).toBeGreaterThan(1);
+    expect(
+      (
+        await db.query(
+          "select count(*)::int n from matches where round_number>1 and started_at is not null",
+        )
+      ).rows,
+    ).toEqual([{ n: 0 }]);
+    expect((await db.query(frozen)).rows).toEqual(before);
+    expect((await db.query("select * from result_audit order by id")).rows).toEqual(revisions);
+    await expect(db.query("select start_round($1,1,'user_admin')", [e.id])).rejects.toThrow(
+      /already started/,
+    );
+    expect((await db.query("select action,edited_by,description from event_audit")).rows).toEqual([
+      { action: "round_started", edited_by: "user_admin", description: "Round 1 started." },
+    ]);
+    await db.query("select start_round($1,2,'user_admin')", [e.id]);
+    await db.query("select cancel_tournament($1,'Venue closed','user_admin','active')", [e.id]);
+    await expect(db.query("select start_round($1,3,'user_admin')", [e.id])).rejects.toThrow(
+      /active/,
+    );
+    await db.exec(schema);
+  });
+  it("denies direct client access to start_round", async () => {
+    const e = await event(2);
+    for (const role of ["anon", "authenticated"]) {
+      await db.exec(`set role ${role};`);
+      try {
+        await expect(db.query("select start_round($1,1,'user_admin')", [e.id])).rejects.toThrow(
+          /permission denied/,
+        );
+      } finally {
+        await db.exec("reset role;");
+      }
+    }
+  });
   it("refuses the old prototype schema instead of changing it", async () => {
     await db.exec("create table sections (id int);");
     try {

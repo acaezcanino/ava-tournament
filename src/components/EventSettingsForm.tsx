@@ -128,8 +128,9 @@ export function EventSettingsForm({
         </label>
       </div>
       <p className="small">
-        Scoring: win 1 · draw ½ · loss 0 · rest 0. Provisional tiebreak: Sonneborn–Berger, then wins.
-        Publish your official tiebreak policy in the event notes. Time control is for physical clocks.
+        Scoring: win 1 · draw ½ · loss 0 · rest 0. Provisional tiebreak: Sonneborn–Berger, then
+        wins. Publish your official tiebreak policy in the event notes. Time control is for physical
+        clocks.
       </p>
       {parsed.success && settings.poolCount > 1 && (
         <div className="formGrid">

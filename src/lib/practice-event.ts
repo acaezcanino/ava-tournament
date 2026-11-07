@@ -30,6 +30,7 @@ const matchSchema = z
     pgn: z.string().max(40000).nullable(),
     pool: z.number().int().min(1).max(64).optional(),
     revision: z.number().int().min(0).default(0),
+    startedAt: z.iso.datetime().nullable().optional(),
   })
   .strict();
 export const auditSchema = z
@@ -62,7 +63,7 @@ const eventSchema = z
         z.object({
           id: z.string(),
           at: z.iso.datetime(),
-          action: z.enum(["player_updated", "cancelled"]),
+          action: z.enum(["player_updated", "cancelled", "round_started"]),
           description: z.string(),
           editor: z.string().optional(),
         }),
@@ -211,6 +212,31 @@ export function cancelPracticeEvent(event: PracticeEvent, reason: string): Pract
         at: new Date().toISOString(),
         action: "cancelled",
         description: text,
+      },
+    ],
+  };
+}
+
+export function startPracticeRound(event: PracticeEvent, round: number): PracticeEvent {
+  if (event.cancelled) throw new Error("This event is cancelled; rounds cannot be started.");
+  if (!event.published) throw new Error("Publish the schedule first.");
+  const inRound = event.matches.filter((m) => m.round === round);
+  if (!inRound.length) throw new Error("Round not found.");
+  const open = (m: PracticeEvent["matches"][number]) => !m.result && !m.startedAt;
+  if (event.matches.some((m) => m.round < round && open(m)))
+    throw new Error(`Start round ${round - 1} first.`);
+  if (!inRound.some(open)) throw new Error(`Round ${round} is already started.`);
+  const at = new Date().toISOString();
+  return {
+    ...event,
+    matches: event.matches.map((m) => (m.round === round && open(m) ? { ...m, startedAt: at } : m)),
+    activity: [
+      ...(event.activity ?? []),
+      {
+        id: crypto.randomUUID(),
+        at,
+        action: "round_started",
+        description: `Round ${round} started.`,
       },
     ],
   };

@@ -3,7 +3,14 @@
 import { useId, useState, type ReactNode } from "react";
 import type { Player, RoundMatch } from "@/lib/tournament";
 import { MoveRecorder } from "./MoveRecorder";
+import { boardStatus } from "@/lib/live-board";
 import { RESULT_NAME, byesForRound, nameLookup, roundNumbers } from "./shared";
+
+const BADGE = {
+  waiting: { tone: "pending", label: "Not started" },
+  playing: { tone: "playing", label: "Playing" },
+  finished: { tone: "done", label: "Finished" },
+};
 
 type Props = {
   players: Player[];
@@ -71,23 +78,19 @@ export function RoundList({
                     <span className="boardNumber">#{m.board}</span>
                     <div className="matchNames">
                       <span>
-                        <b className="pieceBadge white" aria-hidden="true">
-                          ♔
-                        </b>
+                        <b className="disc white" aria-hidden="true" />
                         <span className="srOnly">White:</span>
                         {lookup(m.whiteId)}
                       </span>
                       <span>
-                        <b className="pieceBadge black" aria-hidden="true">
-                          ♚
-                        </b>
+                        <b className="disc black" aria-hidden="true" />
                         <span className="srOnly">Black:</span>
                         {lookup(m.blackId)}
                       </span>
                     </div>
                     <div className="matchResult">{m.result ? RESULT_NAME[m.result] : ""}</div>
-                    <span className={`badge ${m.result ? "done" : "pending"}`}>
-                      {m.result ? "Completed" : "Pending"}
+                    <span className={`badge ${BADGE[boardStatus(m)].tone}`}>
+                      {BADGE[boardStatus(m)].label}
                     </span>
                     <button
                       type="button"

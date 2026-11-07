@@ -25,43 +25,80 @@ export function ResultEntry(props: Props) {
   const [poolFilter, setPoolFilter] = useState("all");
   const [roundFilter, setRoundFilter] = useState("all");
   const pools = [...new Set(props.openMatches.map((m) => m.pool ?? 1))].sort((a, b) => a - b);
-  const poolMatches = props.openMatches.filter((m) => poolFilter === "all" || String(m.pool ?? 1) === poolFilter);
+  const poolMatches = props.openMatches.filter(
+    (m) => poolFilter === "all" || String(m.pool ?? 1) === poolFilter,
+  );
   const rounds = [...new Set(poolMatches.map((m) => m.round))].sort((a, b) => a - b);
-  const visible = poolMatches.filter((m) => roundFilter === "all" || String(m.round) === roundFilter);
+  const visible = poolMatches.filter(
+    (m) => roundFilter === "all" || String(m.round) === roundFilter,
+  );
   const selected = visible.find((m) => m.id === id) ?? visible[0];
   const lookup = nameLookup(props.players);
   if (!props.openMatches.length) return null;
   return (
     <div className="noPrint">
       <div className="formGrid resultFilters">
-        <label>Result pool
-          <select value={poolFilter} disabled={props.busy} onChange={(e) => { setPoolFilter(e.target.value); setRoundFilter("all"); setId(""); }}>
+        <label>
+          Result pool
+          <select
+            value={poolFilter}
+            disabled={props.busy}
+            onChange={(e) => {
+              setPoolFilter(e.target.value);
+              setRoundFilter("all");
+              setId("");
+            }}
+          >
             <option value="all">All pools</option>
-            {pools.map((pool) => <option key={pool} value={pool}>Pool {pool}</option>)}
+            {pools.map((pool) => (
+              <option key={pool} value={pool}>
+                Pool {pool}
+              </option>
+            ))}
           </select>
         </label>
-        <label>Result round
-          <select value={roundFilter} disabled={props.busy} onChange={(e) => { setRoundFilter(e.target.value); setId(""); }}>
+        <label>
+          Result round
+          <select
+            value={roundFilter}
+            disabled={props.busy}
+            onChange={(e) => {
+              setRoundFilter(e.target.value);
+              setId("");
+            }}
+          >
             <option value="all">All rounds</option>
-            {rounds.map((round) => <option key={round} value={round}>Round {round}</option>)}
+            {rounds.map((round) => (
+              <option key={round} value={round}>
+                Round {round}
+              </option>
+            ))}
           </select>
         </label>
       </div>
-      {!selected && <p role="status">No unfinished matches in this selection. Choose another pool or round.</p>}
-      {selected && <>
-      <label>
-        Match
-        <select value={selected.id} disabled={props.busy} onChange={(e) => setId(e.target.value)}>
-          {visible.map((m) => (
-            <option key={m.id} value={m.id}>
-              Pool {m.pool ?? 1} · Round {m.round} · Board {m.board}: {lookup(m.whiteId)} (White) vs{" "}
-              {lookup(m.blackId)} (Black)
-            </option>
-          ))}
-        </select>
-      </label>
-      <ResultForm key={selected.id} {...props} match={selected} />
-      </>}
+      {!selected && (
+        <p role="status">No unfinished matches in this selection. Choose another pool or round.</p>
+      )}
+      {selected && (
+        <>
+          <label>
+            Match
+            <select
+              value={selected.id}
+              disabled={props.busy}
+              onChange={(e) => setId(e.target.value)}
+            >
+              {visible.map((m) => (
+                <option key={m.id} value={m.id}>
+                  Pool {m.pool ?? 1}, round {m.round}, board {m.board}: {lookup(m.whiteId)} (White)
+                  vs {lookup(m.blackId)} (Black)
+                </option>
+              ))}
+            </select>
+          </label>
+          <ResultForm key={selected.id} {...props} match={selected} />
+        </>
+      )}
     </div>
   );
 }
@@ -134,14 +171,18 @@ function ResultForm({
       {!parsed && (
         <p role="alert">A stored draft could not be read. Entering a new draft replaces it.</p>
       )}
-      {value.pgn && <p className="small">This draft includes move notation. Open optional moves to review it.</p>}
+      {value.pgn && (
+        <p className="small">
+          This draft includes move notation. Open optional moves to review it.
+        </p>
+      )}
       <details className="moveNotation">
-      <summary>Record chess moves (optional)</summary>
-      <MoveRecorder
-        pgn={value.pgn}
-        readOnly={busy || review}
-        onChange={(pgn) => save({ ...value, pgn })}
-      />
+        <summary>Record chess moves (optional)</summary>
+        <MoveRecorder
+          pgn={value.pgn}
+          readOnly={busy || review}
+          onChange={(pgn) => save({ ...value, pgn })}
+        />
       </details>
       {review && (
         <div className="notice" role="alert">

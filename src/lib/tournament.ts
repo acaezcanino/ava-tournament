@@ -19,6 +19,8 @@ export type RoundMatch = {
   blackId: string;
   result: Result;
   pgn: string | null;
+  /** When the organizer started this game's round. Display only; never affects pairings or scores. */
+  startedAt?: string | null;
   /** Absent on historical single-pool schedules; defaults to pool 1. */
   pool?: number;
   revision?: number;

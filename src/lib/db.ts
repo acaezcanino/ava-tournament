@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import type { Player, RoundMatch, Result } from "./tournament";
-import { demoPlayers, demoMatches } from "./demo";
+import { demoPlayers, demoMatches, demoMatchesAt } from "./demo";
 import { defaultEventSettings, eventSettingsSchema, type EventSettings } from "./event-settings";
 import { entryPlayer } from "./participants";
 
@@ -67,8 +67,9 @@ export const fallback: TournamentData = {
  * Returns null when nothing matches; throws on database errors.
  */
 export async function loadTournament(id?: string): Promise<TournamentData | null> {
-  if (id === "demo") return fallback;
-  if (!dbConfigured) return id && id !== "demo" ? null : fallback;
+  const freshDemo = () => ({ ...fallback, matches: demoMatchesAt(new Date()) });
+  if (id === "demo") return freshDemo();
+  if (!dbConfigured) return id && id !== "demo" ? null : freshDemo();
 
   const db = getDb();
   const base = db.from("tournaments").select("id,name,venue,starts_at,status,capacity,settings");
@@ -88,7 +89,7 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
     db
       .from("matches")
       .select(
-        "id,round_number,board_number,white_player_id,black_player_id,result,pgn,pool_number,revision",
+        "id,round_number,board_number,white_player_id,black_player_id,result,pgn,pool_number,revision,started_at",
       )
       .eq("tournament_id", t.id)
       .order("round_number")
@@ -115,6 +116,7 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
     pgn: m.pgn,
     pool: m.pool_number,
     revision: m.revision,
+    startedAt: m.started_at,
   }));
 
   return {

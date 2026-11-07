@@ -5,6 +5,7 @@ import { generateEventSchedule } from "@/lib/event-schedule";
 import {
   recordPracticeResult,
   recoverPracticeEvent,
+  startPracticeRound,
   validatePracticeEvent,
   type PracticeEvent,
 } from "@/lib/practice-event";
@@ -101,5 +102,43 @@ describe("event exports", () => {
     game.loadPgn(pgn);
     expect(game.getHeaders().Result).toBe("1/2-1/2");
     expect(game.history()).toEqual(["e4", "e5"]);
+  });
+});
+
+describe("starting a practice round", () => {
+  it("stamps every open game of the round across pools and logs activity", () => {
+    const event = practiceFixture(),
+      next = startPracticeRound(event, 1);
+    const r1 = next.matches.filter((m) => m.round === 1);
+    expect(r1.length).toBeGreaterThan(1);
+    expect(r1.every((m) => m.startedAt)).toBe(true);
+    expect(next.matches.filter((m) => m.round > 1).every((m) => !m.startedAt)).toBe(true);
+    expect(next.activity?.at(-1)).toMatchObject({
+      action: "round_started",
+      description: "Round 1 started.",
+    });
+    expect(validatePracticeEvent(JSON.parse(JSON.stringify(next)))).toEqual(next);
+    expect(next.matches.map((m) => m.result)).toEqual(event.matches.map((m) => m.result));
+  });
+  it("refuses repeats, out-of-order, unknown, unpublished and cancelled starts", () => {
+    const event = practiceFixture();
+    expect(() => startPracticeRound(event, 2)).toThrow(/Start round 1 first/);
+    expect(() => startPracticeRound(event, 99)).toThrow(/not found/);
+    const started = startPracticeRound(event, 1);
+    expect(() => startPracticeRound(started, 1)).toThrow(/already started/);
+    expect(startPracticeRound(started, 2).matches.some((m) => m.round === 2 && m.startedAt)).toBe(
+      true,
+    );
+    expect(() => startPracticeRound({ ...event, published: false, matches: [] }, 1)).toThrow(
+      /Publish/,
+    );
+    expect(() =>
+      startPracticeRound({ ...event, cancelled: true, cancelReason: "Venue closed" }, 1),
+    ).toThrow(/cancelled/);
+  });
+  it("loads old backups that have no start times", () => {
+    const event = practiceFixture();
+    expect(event.matches.every((m) => m.startedAt === undefined)).toBe(true);
+    expect(importBackup(exportBackup(event)).matches).toEqual(event.matches);
   });
 });

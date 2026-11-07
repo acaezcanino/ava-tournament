@@ -1,4 +1,4 @@
-import { generateRoundRobin, type Player } from "./tournament";
+import { generateRoundRobin, type Player, type Result, type RoundMatch } from "./tournament";
 
 /** Preview-only sample data. It must always be presented as a preview, never as a live event. */
 export const demoPlayers: Player[] = [
@@ -12,4 +12,24 @@ export const demoPlayers: Player[] = [
   { id: "8", name: "Lucas Santiago", rating: 1320 },
 ];
 
-export const demoMatches = generateRoundRobin(demoPlayers);
+const baseMatches = generateRoundRobin(demoPlayers);
+
+// Fixed, illustrative results (not real games) so the preview shows a room mid-event.
+const demoResults: Result[] = ["1-0", "0-1", "1/2-1/2", "1-0", "0-1", "1-0", "1/2-1/2", "0-1"];
+
+/**
+ * Preview schedule as if round 3 started 22 minutes before `now`: rounds 1-2 finished, round 3
+ * board 1 finished and boards 2+ in progress, later rounds untouched.
+ */
+export function demoMatchesAt(now: Date): RoundMatch[] {
+  const started = new Date(now.getTime() - 22 * 60_000).toISOString();
+  let n = 0;
+  return baseMatches.map((m) => {
+    if (m.round <= 2 || (m.round === 3 && m.board === 1))
+      return { ...m, result: demoResults[n++ % demoResults.length], startedAt: started };
+    if (m.round === 3) return { ...m, startedAt: started };
+    return m;
+  });
+}
+
+export const demoMatches = demoMatchesAt(new Date());

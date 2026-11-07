@@ -13,9 +13,9 @@ export const RESULT_NAME: Record<FinalResult, string> = {
 
 /** Options for the admin outcome selector. */
 export const RESULT_OPTIONS: { value: FinalResult; label: string }[] = [
-  { value: "1-0", label: "1–0 · White wins" },
-  { value: "0-1", label: "0–1 · Black wins" },
-  { value: "1/2-1/2", label: "½–½ · Draw" },
+  { value: "1-0", label: "White wins (1–0)" },
+  { value: "0-1", label: "Black wins (0–1)" },
+  { value: "1/2-1/2", label: "Draw (½–½)" },
   { value: "forfeit-white", label: "White wins by forfeit" },
   { value: "forfeit-black", label: "Black wins by forfeit" },
 ];

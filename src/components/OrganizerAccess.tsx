@@ -23,7 +23,10 @@ export function OrganizerAccess() {
         <Link className="button secondary" href="/">
           View the public tournament
         </Link>
-        <p>Want to learn the workflow first? <Link href="/practice">Try a practice event without an account</Link>.</p>
+        <p>
+          Want to learn the workflow first?{" "}
+          <Link href="/practice">Try a practice event without an account</Link>.
+        </p>
       </div>
     </section>
   );

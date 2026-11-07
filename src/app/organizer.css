@@ -1,0 +1,427 @@
+/* Organizer screens: stepper, round control, quiet recap and the More tools group. */
+
+.srOnly,
+.stepState {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Stepper ---------- */
+
+.organizerSteps {
+  margin: 20px 0;
+  padding: 0;
+}
+
+.stepper {
+  display: flex;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+  border-top: 2px solid var(--line);
+}
+
+.stepper li {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.stepper li a,
+.stepper li > .stepLabel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 12px 10px 12px 0;
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+.stepper li[data-state="current"]::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--blue);
+}
+
+.stepper li[data-state="done"]::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--ink-soft);
+}
+
+.stepNumber {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+  background: var(--paper);
+}
+
+.stepper li[data-state="current"] .stepNumber {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--paper);
+}
+
+.stepper li[data-state="done"] .stepNumber {
+  border-color: var(--ink-soft);
+  background: var(--tint);
+  color: var(--ink);
+}
+
+.stepper li[data-state="current"] .stepLabel {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.stepper li[data-state="done"] .stepLabel {
+  color: var(--ink);
+}
+
+.stepper a:hover .stepLabel {
+  text-decoration: underline;
+}
+
+.stepper a:focus-visible,
+.stepGuide a:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: var(--r-s);
+}
+
+.stepGuide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 12px 0 4px;
+}
+
+.stepGuide p {
+  flex: 1 1 320px;
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink);
+}
+
+.stepGuide .button {
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .stepper {
+    flex-direction: column;
+    border-top: 0;
+    border-left: 2px solid var(--line);
+  }
+
+  .stepper li[data-state="current"]::before,
+  .stepper li[data-state="done"]::before {
+    top: 0;
+    bottom: 0;
+    left: -2px;
+    right: auto;
+    width: 2px;
+    height: auto;
+  }
+
+  .stepper li a,
+  .stepper li > .stepLabel {
+    padding-left: 14px;
+  }
+
+  .stepGuide .button {
+    width: 100%;
+  }
+}
+
+/* ---------- Round control ---------- */
+
+.roundControl {
+  display: grid;
+  gap: 16px;
+}
+
+.roundHead h3 {
+  margin: 0 0 4px;
+  font-size: 1.75rem;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.roundHead p {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+}
+
+.roundStart {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 12px;
+}
+
+.roundStart .button {
+  min-height: 48px;
+  padding-inline: 28px;
+  font-size: 1.0625rem;
+}
+
+.roundNote {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border-radius: 0 var(--r-s) var(--r-s) 0;
+}
+
+.boardList {
+  display: block;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.boardRow {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.boardRow[data-status="waiting"] {
+  color: var(--ink-soft);
+}
+
+.boardNumber {
+  display: grid;
+  justify-items: center;
+  line-height: 1;
+}
+
+.boardNumber span {
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.boardNumber strong {
+  font-size: 2.25rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.boardPlayers p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.0625rem;
+  color: var(--ink);
+}
+
+.boardPlayers .side {
+  display: inline-block;
+  min-width: 3.5rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.boardPlayers .boardState {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.boardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.quickResults,
+.quickConfirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.quickConfirm p {
+  margin: 0 8px 0 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.boardRow .button,
+.boardRow .smallButton {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.boardMore {
+  grid-column: 1 / -1;
+  padding: 12px 0 0 92px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.boardsDone summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.boardsDone ul {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--ink-soft);
+}
+
+.roundLinks {
+  justify-content: flex-end;
+  float: right;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+
+.roundLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.fieldError {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-radius: 0 var(--r-s) var(--r-s) 0;
+}
+
+@media (max-width: 720px) {
+  .boardRow {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .boardActions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .quickResults .button {
+    flex: 1 1 30%;
+  }
+
+  .boardMore {
+    padding-left: 0;
+  }
+
+  .roundStart .button {
+    width: 100%;
+  }
+}
+
+/* ---------- Quiet recap and More tools ---------- */
+
+.setupRecap {
+  margin: 20px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+
+.setupRecap > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--ink-soft);
+}
+
+.setupRecap[open] {
+  padding-bottom: 16px;
+}
+
+.moreTools {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 2px solid var(--line);
+}
+
+.moreTools > h2 {
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+  color: var(--ink-soft);
+}
+
+.moreTools summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.moreTools > details.card,
+.moreTools > div.card {
+  margin: 0;
+  border-radius: 0;
+  border-width: 0 0 1px;
+  border-color: var(--line);
+  box-shadow: none;
+  background: none;
+}
+
+.roundControl summary:focus-visible,
+.moreTools summary:focus-visible,
+.setupRecap > summary:focus-visible,
+.boardRow button:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepper *,
+  .roundControl *,
+  .moreTools *,
+  .setupRecap * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

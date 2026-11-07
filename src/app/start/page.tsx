@@ -3,37 +3,39 @@ import Link from "next/link";
 export default function StartPage() {
   return (
     <section className="adminLayout">
-      <header className="pageIntro"><div className="eyebrow">WELCOME TO AVA</div>
-      <h1>A place for every player.</h1>
-      <p>
-        Play together, stay in the loop. Choose your path below. Games take place on physical boards; AVA keeps the event organized.
-      </p></header>
+      <header className="pageIntro">
+        <h1>How AVA works</h1>
+        <p>
+          Games are played on physical boards. AVA shows who is playing where, what comes next and
+          who is leading.
+        </p>
+      </header>
       <div className="journeyGrid">
         <section className="journeyCard">
-          <span className="journeyIndex" aria-hidden="true">01 / WATCH</span>
           <h2>I’m watching</h2>
           <p>
-            Follow every round and see who is leading. No account needed.
+            Follow every board and see who is leading. No account needed. Open the venue display on
+            a big screen for the whole room.
           </p>
-          <Link className="button secondary" href="/#pairings">
+          <Link className="button secondary" href="/#event">
             View the tournament
           </Link>
         </section>
         <section className="journeyCard">
-          <span className="journeyIndex" aria-hidden="true">02 / PLAY</span>
           <h2>I’m playing</h2>
           <p>
-            Choose your name to find your opponent, board and color. Join when registration opens, or ask your organizer to add you.
+            Choose your name to find your opponent, board and color. Join when registration opens,
+            or ask your organizer to add you.
           </p>
           <Link className="button secondary" href="/#follow-player">
-            Find my next opponent
+            Find my board
           </Link>
         </section>
         <section className="journeyCard">
-          <span className="journeyIndex" aria-hidden="true">03 / ORGANIZE</span>
           <h2>I’m organizing</h2>
           <p>
-            From the first registration to the final result. Set up a round robin and keep your club moving.
+            Set up a round robin, publish the pairings, then start each round and record results
+            from one screen.
           </p>
           <Link className="button" href="/admin">
             Open organizer dashboard
@@ -44,13 +46,24 @@ export default function StartPage() {
         </section>
       </div>
       <section className="workspaceSection">
-        <div className="sectionLabel">YOUR FIRST EVENT</div>
         <h2>First time? Try a practice event</h2>
         <ol className="gettingStartedList">
-          <li className="gettingStartedItem"><strong>Set the scene.</strong> Open <Link href="/practice">the practice workspace</Link> and save your event settings.</li>
-          <li className="gettingStartedItem"><strong>Bring the players.</strong> Add sample players, then review and publish their pairings.</li>
-          <li className="gettingStartedItem"><strong>Keep score.</strong> Record a win or draw from a physical game. Moves are optional.</li>
-          <li className="gettingStartedItem"><strong>Share the story.</strong> Preview the public page, review standings and export a backup.</li>
+          <li className="gettingStartedItem">
+            <strong>Set up.</strong> Open <Link href="/practice">the practice workspace</Link> and
+            save your event settings.
+          </li>
+          <li className="gettingStartedItem">
+            <strong>Add players.</strong> Add sample players, then review and publish their
+            pairings.
+          </li>
+          <li className="gettingStartedItem">
+            <strong>Run the rounds.</strong> Start a round, then record each result from the
+            physical game. Moves are optional.
+          </li>
+          <li className="gettingStartedItem">
+            <strong>Show the room.</strong> Open the venue display, review standings and export a
+            backup.
+          </li>
         </ol>
         <p>
           Practice data stays in your browser and is labeled clearly. Official events require an
