@@ -32,6 +32,79 @@
   box-sizing: border-box;
 }
 
+.setupSteps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 18px 0;
+}
+.setupSteps li {
+  border: 1px solid #3d5141;
+  border-radius: 8px;
+  padding: 9px 12px;
+  color: #acbdb0;
+}
+.setupSteps li[aria-current="step"] {
+  background: #b6e2ab;
+  color: #122319;
+  font-weight: 700;
+}
+.setupSteps li span {
+  font-weight: 700;
+  margin-right: 5px;
+}
+
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  .noPrint,
+  .nav,
+  footer,
+  button,
+  input,
+  select,
+  textarea,
+  form,
+  .recorder,
+  .demoBanner {
+    display: none !important;
+  }
+  .main {
+    max-width: none;
+    padding: 0;
+  }
+  .adminLayout {
+    padding: 0;
+  }
+  .card,
+  .panel,
+  .matchRow {
+    color: black;
+    background: white !important;
+    border-color: #aaa;
+  }
+  .roundGroup,
+  tr {
+    break-inside: avoid;
+  }
+  h1,
+  h2,
+  h3,
+  th,
+  td,
+  .small,
+  .muted,
+  .matchResult,
+  .badge,
+  .roundTitle {
+    color: black !important;
+  }
+}
+
 html {
   scroll-behavior: smooth;
 }

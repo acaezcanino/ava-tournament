@@ -41,12 +41,19 @@ function parsePgn(pgn: string): Parsed {
 
 type Props = {
   initialPgn?: string;
+  pgn?: string;
   readOnly?: boolean;
   onChange?: (pgn: string) => void;
 };
 
-export function MoveRecorder({ initialPgn = "", readOnly = false, onChange }: Props) {
-  const [pgn, setPgn] = useState(initialPgn);
+export function MoveRecorder({
+  initialPgn = "",
+  pgn: controlledPgn,
+  readOnly = false,
+  onChange,
+}: Props) {
+  const [localPgn, setPgn] = useState(initialPgn);
+  const pgn = controlledPgn ?? localPgn;
   const [selected, setSelected] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<PromotionPiece>("q");
   // null means "show the latest position"
@@ -72,7 +79,7 @@ export function MoveRecorder({ initialPgn = "", readOnly = false, onChange }: Pr
   }, [selected, cursor, replay]);
 
   function commit(next: string) {
-    setPgn(next);
+    if (controlledPgn === undefined) setPgn(next);
     onChange?.(next);
   }
 

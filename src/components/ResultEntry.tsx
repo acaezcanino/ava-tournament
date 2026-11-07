@@ -1,18 +1,18 @@
 "use client";
-
 import { useState } from "react";
 import type { Player, RoundMatch, Result } from "@/lib/tournament";
+import { validateResultPgn } from "@/lib/results";
+import { useResultDraft, parseResultDraft } from "@/lib/result-draft";
 import { MoveRecorder } from "./MoveRecorder";
 import { RESULT_OPTIONS, nameLookup, type FinalResult } from "./shared";
 
 type Props = {
   players: Player[];
-  /** Matches that still need an official result. */
   openMatches: RoundMatch[];
   busy?: boolean;
   confirmMessage: string;
   submitLabel?: string;
-  /** Resolve true when the result was accepted so the form can reset. */
+  draftScope?: string;
   onSubmit: (
     matchId: string,
     result: Exclude<Result, null>,
@@ -20,58 +20,80 @@ type Props = {
   ) => boolean | Promise<boolean>;
 };
 
-/** Match picker + outcome + optional move capture. Shared by the demo and live dashboards. */
-export function ResultEntry({
-  players,
-  openMatches,
-  busy = false,
-  confirmMessage,
-  submitLabel = "Confirm official result",
-  onSubmit,
-}: Props) {
-  const [matchId, setMatchId] = useState("");
-  const [result, setResult] = useState<FinalResult>("1-0");
-  const [pgn, setPgn] = useState("");
-
-  const lookup = nameLookup(players);
-  // Fall back to the first open match when the chosen one was just finalized.
-  const selected = openMatches.find((m) => m.id === matchId) ?? openMatches[0];
+export function ResultEntry(props: Props) {
+  const [id, setId] = useState("");
+  const selected = props.openMatches.find((m) => m.id === id) ?? props.openMatches[0];
+  const lookup = nameLookup(props.players);
   if (!selected) return null;
-
-  async function submit() {
-    if (!selected || !window.confirm(confirmMessage)) return;
-    const ok = await onSubmit(selected.id, result, pgn);
-    if (ok) setPgn("");
-  }
-
   return (
-    <>
+    <div className="noPrint">
       <label>
         Match
-        <select
-          value={selected.id}
-          onChange={(e) => {
-            setMatchId(e.target.value);
-            setPgn("");
-          }}
-        >
-          {openMatches.map((m) => (
+        <select value={selected.id} disabled={props.busy} onChange={(e) => setId(e.target.value)}>
+          {props.openMatches.map((m) => (
             <option key={m.id} value={m.id}>
-              Round {m.round} · Board {m.board}: {lookup(m.whiteId)} (White) vs {lookup(m.blackId)}{" "}
-              (Black)
+              Pool {m.pool ?? 1} · Round {m.round} · Board {m.board}: {lookup(m.whiteId)} (White) vs{" "}
+              {lookup(m.blackId)} (Black)
             </option>
           ))}
         </select>
       </label>
-
+      <ResultForm key={selected.id} {...props} match={selected} />
+    </div>
+  );
+}
+function ResultForm({
+  match,
+  players,
+  busy = false,
+  confirmMessage,
+  submitLabel = "Confirm official result",
+  draftScope = "practice",
+  onSubmit,
+}: Props & { match: RoundMatch }) {
+  const draft = useResultDraft(`ava:result-draft:${draftScope}:${match.id}`);
+  const [review, setReview] = useState(false),
+    [warning, setWarning] = useState(false),
+    [error, setError] = useState("");
+  if (draft.raw === undefined) return <p>Loading saved match draft…</p>;
+  const parsed = parseResultDraft(draft.raw);
+  const value = parsed ?? { result: "1-0" as FinalResult, pgn: "" };
+  const lookup = nameLookup(players);
+  const save = (next: typeof value) => {
+    setWarning(!draft.save(next));
+    setReview(false);
+  };
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setError("");
+        try {
+          validateResultPgn(value.result, value.pgn);
+          if (!review) {
+            setReview(true);
+            return;
+          }
+          if (await onSubmit(match.id, value.result, value.pgn)) {
+            setWarning(!draft.clear());
+            setReview(false);
+          }
+        } catch (error) {
+          setError(error instanceof Error ? error.message : "Result could not be saved.");
+        }
+      }}
+    >
       <div className="resultInfo">
-        <strong>White: {lookup(selected.whiteId)}</strong>
-        <strong>Black: {lookup(selected.blackId)}</strong>
+        <strong>White: {lookup(match.whiteId)}</strong>
+        <strong>Black: {lookup(match.blackId)}</strong>
       </div>
-
       <label>
         Official game outcome
-        <select value={result} onChange={(e) => setResult(e.target.value as FinalResult)}>
+        <select
+          disabled={busy || review}
+          value={value.result}
+          onChange={(e) => save({ ...value, result: e.target.value as FinalResult })}
+        >
           {RESULT_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -79,13 +101,44 @@ export function ResultEntry({
           ))}
         </select>
       </label>
-
+      <p className="small" role="status">
+        {warning
+          ? "Draft is in memory only; browser storage is unavailable."
+          : draft.raw
+            ? "Draft saved in this browser. It is not an official result."
+            : "Drafts save in this browser as you enter moves or change the result."}
+      </p>
+      {!parsed && (
+        <p role="alert">A stored draft could not be read. Entering a new draft replaces it.</p>
+      )}
       <h3>Record chess moves</h3>
-      <MoveRecorder key={selected.id} initialPgn={pgn} onChange={setPgn} />
-
-      <button type="button" className="button" disabled={busy} onClick={submit}>
-        {submitLabel}
-      </button>
-    </>
+      <MoveRecorder
+        pgn={value.pgn}
+        readOnly={busy || review}
+        onChange={(pgn) => save({ ...value, pgn })}
+      />
+      {review && (
+        <div className="notice" role="alert">
+          <p>
+            {confirmMessage} {lookup(match.whiteId)} vs {lookup(match.blackId)}: {value.result}.
+          </p>
+          <p>Confirm only after checking the physical game sheet.</p>
+        </div>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <button type="submit" className="button" disabled={busy}>
+        {review ? submitLabel : "Review result"}
+      </button>{" "}
+      {review && (
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy}
+          onClick={() => setReview(false)}
+        >
+          Cancel result
+        </button>
+      )}
+    </form>
   );
 }

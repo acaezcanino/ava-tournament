@@ -6,9 +6,21 @@ import Link from "next/link";
 import type { TournamentData } from "@/lib/db";
 import { PlayerChips } from "./shared";
 import { ResultEntry } from "./ResultEntry";
+import { EventSettingsForm } from "./EventSettingsForm";
+import { PoolOverview } from "./PoolOverview";
+import { ResultCorrection, AuditHistory, type AuditRow } from "./ResultCorrection";
+import { EventDownloads } from "./EventDownloads";
+import { OrganizerSteps } from "./OrganizerSteps";
+import { defaultEventSettings, schedulePreview } from "@/lib/event-settings";
 
 /** Live organizer console. Every change goes through authenticated server routes. */
-export function AdminConsole({ initial }: { initial: TournamentData | null }) {
+export function AdminConsole({
+  initial,
+  audit = [],
+}: {
+  initial: TournamentData | null;
+  audit?: AuditRow[];
+}) {
   const router = useRouter();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,10 +55,23 @@ export function AdminConsole({ initial }: { initial: TournamentData | null }) {
         Set up the tournament, add players, publish the full schedule, and manually enter official
         results after every game.
       </p>
+      <OrganizerSteps
+        exists={Boolean(initial)}
+        ready={Boolean(initial && !schedulePreview(initial.players, initial.settings).error)}
+        published={Boolean(initial && initial.status !== "registration")}
+        remaining={initial?.matches.filter((m) => !m.result).length ?? 0}
+      />
       {notice && (
         <div className="notice" role="status">
           {notice}
         </div>
+      )}
+      {initial && <AuditHistory rows={audit} matches={initial.matches} />}
+      {initial && (
+        <section className="card noPrint">
+          <h2>Export event</h2>
+          <EventDownloads event={initial} />
+        </section>
       )}
 
       {initial ? (
@@ -73,56 +98,25 @@ type SectionProps = {
 };
 
 function CreateTournament({ busy, request }: SectionProps) {
-  const [name, setName] = useState("Chess Club Round Robin");
-  const [venue, setVenue] = useState("");
-  const [capacity, setCapacity] = useState(16);
-
   return (
-    <div className="card">
-      <h2>Create first tournament</h2>
-      <div className="formGrid">
-        <label>
-          Event name
-          <input value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          Venue
-          <input
-            value={venue}
-            onChange={(e) => setVenue(e.target.value)}
-            placeholder="Venue / room"
-          />
-        </label>
-        <label>
-          Maximum players
-          <input
-            type="number"
-            min="2"
-            max="128"
-            value={capacity}
-            onChange={(e) => setCapacity(Number(e.target.value))}
-          />
-        </label>
-      </div>
-      <div className="row" style={{ marginTop: 16 }}>
-        <button
-          type="button"
-          className="button"
-          disabled={busy}
-          onClick={() => request("/api/admin/tournaments", { name, venue, capacity })}
-        >
-          Create tournament
-        </button>
-      </div>
-    </div>
+    <EventSettingsForm
+      initial={{ name: "Chess Club Round Robin", venue: "", settings: defaultEventSettings() }}
+      players={[]}
+      busy={busy}
+      onSave={(details) =>
+        request("/api/admin/tournaments", { ...details, capacity: details.settings.capacity })
+      }
+    />
   );
 }
 
 function TournamentSection({ initial, busy, request }: SectionProps & { initial: TournamentData }) {
+  const [settingsDirty, setSettingsDirty] = useState(false);
   const [newPlayer, setNewPlayer] = useState("");
   const [newRating, setNewRating] = useState("");
   const openMatches = initial.matches.filter((m) => !m.result);
   const registering = initial.status === "registration";
+  const preview = schedulePreview(initial.players, initial.settings);
 
   async function addPlayer() {
     const parsed = newRating.trim() === "" ? null : Number(newRating);
@@ -151,6 +145,18 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
 
   return (
     <>
+      {registering && (
+        <EventSettingsForm
+          key={JSON.stringify([initial.name, initial.venue, initial.settings])}
+          initial={initial}
+          players={initial.players}
+          busy={busy}
+          onDirtyChange={setSettingsDirty}
+          onSave={(details) =>
+            request(`/api/admin/tournaments/${initial.id}/settings`, details, "PATCH")
+          }
+        />
+      )}
       <div className="card">
         <div className="panelHead">
           <div>
@@ -178,7 +184,9 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
               <button
                 type="button"
                 className="button"
-                disabled={busy || !newPlayer.trim()}
+                disabled={
+                  busy || !newPlayer.trim() || initial.players.length >= initial.settings.capacity
+                }
                 onClick={addPlayer}
               >
                 Add player
@@ -186,7 +194,7 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
               <button
                 type="button"
                 className="button secondary"
-                disabled={busy || initial.players.length < 2}
+                disabled={busy || settingsDirty || Boolean(preview.error)}
                 onClick={generate}
               >
                 Generate all pairings
@@ -200,6 +208,8 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
         )}
 
         <PlayerChips players={initial.players} onRemove={registering ? removePlayer : undefined} />
+        {preview.error && registering && <p>{preview.error}</p>}
+        {settingsDirty && registering && <p>Save event settings before publishing.</p>}
       </div>
 
       {openMatches.length > 0 && (
@@ -210,12 +220,27 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
             players={initial.players}
             openMatches={openMatches}
             busy={busy}
-            confirmMessage="Finalize this result? It cannot be edited in the starter without an explicit correction workflow."
+            confirmMessage="Record this official result?"
+            draftScope={initial.id}
             onSubmit={(matchId, result, pgn) =>
               request(`/api/admin/matches/${matchId}/result`, { result, pgn })
             }
           />
         </div>
+      )}
+      {!registering && (
+        <ResultCorrection
+          players={initial.players}
+          matches={initial.matches}
+          busy={busy}
+          onCorrect={(match, result, pgn, reason) =>
+            request(
+              `/api/admin/matches/${match.id}/result`,
+              { result, pgn, reason, expectedRevision: match.revision ?? 1 },
+              "PATCH",
+            )
+          }
+        />
       )}
 
       {initial.matches.length > 0 && openMatches.length === 0 && (
@@ -226,6 +251,13 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
             before declaring an official champion.
           </p>
         </div>
+      )}
+      {!registering && (
+        <PoolOverview
+          players={initial.players}
+          matches={initial.matches}
+          settings={initial.settings}
+        />
       )}
     </>
   );

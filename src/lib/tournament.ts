@@ -19,6 +19,9 @@ export type RoundMatch = {
   blackId: string;
   result: Result;
   pgn: string | null;
+  /** Absent on historical single-pool schedules; defaults to pool 1. */
+  pool?: number;
+  revision?: number;
 };
 export type StandingsRow = {
   player: Player;

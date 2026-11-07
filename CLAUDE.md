@@ -4,7 +4,7 @@ You are contributing to a **real, in-person round-robin chess tournament app**. 
 
 ## Critical product invariants
 
-1. **ROUND ROBIN ONLY.** Generate all pairings once with the circle/Berger algorithm. Every unordered pair plays exactly once. Do not implement Swiss pairings, score-based re-pairing, elimination, or advancement.
+1. **ROUND ROBIN ONLY.** Generate all pairings once with the circle/Berger algorithm. Every unordered pair within each pool plays exactly once. Organizers may configure multiple independent pools before publication; there is no cross-pool advancement. Do not implement Swiss pairings, score-based re-pairing, elimination, or advancement.
 2. Points: win = 1, draw = 0.5, loss = 0. Byes occur only to balance odd player counts and do not award a point in this single round-robin implementation.
 3. Each match can have White win, Black win, draw, or documented forfeit. A draw is a normal final result, not a trigger for tiebreak games.
 4. Tournament rankings are based on points, with Sonneborn–Berger and then wins as provisional secondary measures; organizers must publish official tiebreak policy before play. Do not invent or override FIDE/US Chess ratings.
@@ -41,10 +41,10 @@ The more experienced developer owns environment variables, schema migration, bra
 
 ## Known MVP limitations / next work
 
-- No admin UI to archive/reopen tournaments, correct official results, edit players, or support multiple simultaneous events in one dashboard. Add these as reviewed features.
-- No production rate-limiting, spam prevention or real-time subscriptions; public pages currently refresh manually.
+- No admin UI to archive/reopen tournaments, edit players, or support multiple simultaneous events in one dashboard. Audited result corrections are now implemented; migration and real-service verification are still required.
+- No production rate-limiting, spam prevention or real-time subscriptions; live public pages poll every 15 seconds while visible/online and offer manual refresh.
 - Rating is displayed only as an optional imported seed rating; there is no internal Elo engine.
-- Match PGN saves on result finalization; in-progress game recovery and autosave are not implemented.
+- Match PGN saves officially on result finalization. Per-match outcome/PGN drafts recover locally in the browser; shared/server autosave is not implemented.
 - Color allocation is heuristic. Official event arbiters should review the published schedule for color balance and local rules.
 - Registration requires Clerk sign-in, and the admin can create an entry without an account. Profile claiming/merging is future work.
 

@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SignInButton, useAuth } from "@clerk/nextjs";
 import type { TournamentData } from "@/lib/db";
 import { standings, nextOpponent, type Result } from "@/lib/tournament";
 import { RoundList } from "./RoundList";
 import { StandingsTable, byesForRound, roundNumbers } from "./shared";
+import { eventPools } from "@/lib/event-settings";
 
 type Tab = "pairings" | "standings" | "players";
 
@@ -22,7 +23,7 @@ function Registration({ tournamentId, enabled }: { tournamentId: string; enabled
   return enabled ? (
     <RegisteredJoin id={tournamentId} />
   ) : (
-    <span className="muted">Registration is available after Clerk + Supabase configuration.</span>
+    <span className="muted">Online registration is unavailable. Ask the organizer to add you.</span>
   );
 }
 
@@ -70,36 +71,80 @@ function RegisteredJoin({ id }: { id: string }) {
 
 /* ---------- Main view ---------- */
 
-type Props = { initial: TournamentData; registrationEnabled?: boolean };
+type Props = { initial: TournamentData; registrationEnabled?: boolean; practiceResults?: boolean };
 
-export function TournamentView({ initial, registrationEnabled = false }: Props) {
-  const { players } = initial;
+export function TournamentView({
+  initial,
+  registrationEnabled = false,
+  practiceResults = true,
+}: Props) {
+  const router = useRouter();
+  useEffect(() => {
+    if (initial.demo) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) router.refresh();
+    };
+    const timer = setInterval(refresh, 15000);
+    return () => clearInterval(timer);
+  }, [initial.demo, router]);
+  const [poolNumber, setPoolNumber] = useState(1);
+  const pools = eventPools(initial.players, initial.settings);
+  const pool = pools.find((p) => p.number === poolNumber) ?? pools[0];
+  const players = pool.players;
   const [tab, setTab] = useState<Tab>("pairings");
   const [selectedPlayer, setSelectedPlayer] = useState(players[0]?.id || "");
   // Practice results for the illustrative demo only; never applied to live data.
   const [practice, setPractice] = useState<Record<string, Result>>({});
 
-  const matches = useMemo(
-    () =>
-      initial.demo
-        ? initial.matches.map((m) => (m.id in practice ? { ...m, result: practice[m.id] } : m))
-        : initial.matches,
-    [initial.demo, initial.matches, practice],
-  );
+  const matches = (
+    initial.demo && practiceResults
+      ? initial.matches.map((m) => (m.id in practice ? { ...m, result: practice[m.id] } : m))
+      : initial.matches
+  ).filter((m) => (m.pool ?? 1) === pool.number);
 
-  const rows = useMemo(() => standings(players, matches), [players, matches]);
+  const rows = standings(players, matches);
   const rounds = roundNumbers(matches);
   const completed = matches.filter((m) => m.result).length;
   const allComplete = matches.length > 0 && completed === matches.length;
 
-  const current = players.find((p) => p.id === selectedPlayer);
+  const current = players.find((p) => p.id === selectedPlayer) ?? players[0];
+  const currentId = current?.id ?? "";
   const next = current ? nextOpponent(current.id, matches, players) : null;
   const byeRounds = current
     ? rounds.filter((r) => byesForRound(players, matches, r).some((p) => p.id === current.id))
     : [];
 
   return (
-    <section className="event">
+    <section className="event" id="event">
+      <div className="notice">
+        <strong>
+          {initial.settings.minutes}+{initial.settings.increment} time control ·{" "}
+          {initial.players.length}/{initial.settings.capacity} registered · {pools.length} pool(s)
+        </strong>
+        <p>Standard chess scoring: win 1 · draw ½ · loss 0 · rest 0.</p>
+        {initial.settings.rules && <p>Event notes: {initial.settings.rules}</p>}
+        {pools.length > 1 && (
+          <label>
+            View pool
+            <select
+              aria-label="View pool"
+              value={pool.number}
+              onChange={(e) => setPoolNumber(Number(e.target.value))}
+            >
+              {pools.map((p) => (
+                <option key={p.number} value={p.number}>
+                  {p.name} ({p.players.length} players)
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {pools.length > 1 && (
+          <p>
+            Standings and opponents below are for {pool.name}. Each pool has its own final ranking.
+          </p>
+        )}
+      </div>
       <div className="eventHeading">
         <div>
           <div className="eyebrow">
@@ -133,13 +178,29 @@ export function TournamentView({ initial, registrationEnabled = false }: Props) 
 
       {initial.demo ? (
         <div className="notice">
-          <strong>Preview only:</strong> Practice with results below. Changes stay in this browser
-          session and are not saved to the database.
+          <strong>Preview only:</strong>{" "}
+          {practiceResults
+            ? "Practice with results below. Changes stay in this browser session and are not saved to the database."
+            : "Read-only public preview of your saved practice event. This is not an official event or a shareable public record."}
         </div>
       ) : (
         <div className="notice">
-          Public results are entered by the organizer after over-the-board play. Refresh to see
-          newly confirmed results.
+          Public results are entered by the organizer after over-the-board play. This page checks
+          for updates every 15 seconds while visible and online.{" "}
+          <button className="smallButton" onClick={() => router.refresh()}>
+            Refresh results now
+          </button>
+        </div>
+      )}
+      {allComplete && (
+        <div className="notice">
+          <strong>Pool complete.</strong> Final leading player
+          {rows.filter((row) => row.place === 1).length === 1 ? "" : "s"}:{" "}
+          {rows
+            .filter((row) => row.place === 1)
+            .map((row) => row.player.name)
+            .join(", ")}
+          . Apply the announced tiebreak policy before awarding prizes.
         </div>
       )}
 
@@ -150,7 +211,7 @@ export function TournamentView({ initial, registrationEnabled = false }: Props) 
             <span>Next pairing</span>
           </div>
           <select
-            value={selectedPlayer}
+            value={currentId}
             onChange={(e) => setSelectedPlayer(e.target.value)}
             aria-label="Choose player"
           >
@@ -169,9 +230,7 @@ export function TournamentView({ initial, registrationEnabled = false }: Props) 
               <strong>
                 {current?.name} <em>vs</em> {next.opponent.name}
               </strong>
-              <span>
-                {next.match.whiteId === selectedPlayer ? "You play White" : "You play Black"}
-              </span>
+              <span>{next.match.whiteId === currentId ? "You play White" : "You play Black"}</span>
             </div>
           ) : (
             <div className="nextMatch">
@@ -187,10 +246,13 @@ export function TournamentView({ initial, registrationEnabled = false }: Props) 
 
           <div className="registration">
             <h4>Playing in this tournament?</h4>
-            <Registration
-              tournamentId={initial.id}
-              enabled={!initial.demo && registrationEnabled}
-            />
+            {initial.demo ? (
+              <p className="small">This is a practice event. Registration is not open.</p>
+            ) : initial.status === "registration" ? (
+              <Registration tournamentId={initial.id} enabled={registrationEnabled} />
+            ) : (
+              <p className="small">Registration is closed. Follow your scheduled games above.</p>
+            )}
           </div>
         </div>
 
@@ -218,7 +280,7 @@ export function TournamentView({ initial, registrationEnabled = false }: Props) 
                 players={players}
                 matches={matches}
                 renderActions={
-                  initial.demo
+                  initial.demo && practiceResults
                     ? (m) => (
                         <select
                           className="resultSelect"

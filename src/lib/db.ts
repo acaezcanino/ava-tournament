@@ -2,11 +2,14 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import type { Player, RoundMatch, Result } from "./tournament";
 import { demoPlayers, demoMatches } from "./demo";
+import { defaultEventSettings, eventSettingsSchema, type EventSettings } from "./event-settings";
 
 // Env checks are plain boolean reads: importing this file never throws,
 // so the app runs in demo mode with no environment variables at all.
 export const dbConfigured = Boolean(
-  process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY,
+  process.env.ENABLE_LIVE_EVENTS === "true" &&
+  (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+  process.env.SUPABASE_SERVICE_ROLE_KEY,
 );
 export const authConfigured = Boolean(
   process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY,
@@ -21,9 +24,13 @@ export const liveConfigured = dbConfigured && authConfigured;
  */
 export function getDb() {
   if (!dbConfigured) throw new Error("Supabase server environment is not configured");
-  return createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return createClient(
+    (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL)!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  );
 }
 
 /** Public, secret-free view of a tournament (no Clerk ids). */
@@ -36,6 +43,7 @@ export type TournamentData = {
   players: Player[];
   matches: RoundMatch[];
   demo: boolean;
+  settings: EventSettings;
 };
 
 /** Fictional preview shown when the database is not configured. Always labelled demo. */
@@ -48,6 +56,7 @@ export const fallback: TournamentData = {
   players: demoPlayers,
   matches: demoMatches,
   demo: true,
+  settings: defaultEventSettings(),
 };
 
 /**
@@ -57,10 +66,11 @@ export const fallback: TournamentData = {
  * Returns null when nothing matches; throws on database errors.
  */
 export async function loadTournament(id?: string): Promise<TournamentData | null> {
+  if (id === "demo") return fallback;
   if (!dbConfigured) return id && id !== "demo" ? null : fallback;
 
   const db = getDb();
-  const base = db.from("tournaments").select("id,name,venue,starts_at,status");
+  const base = db.from("tournaments").select("id,name,venue,starts_at,status,capacity,settings");
   const { data: t, error: tournamentError } = await (id
     ? base.eq("id", id).maybeSingle()
     : base.order("created_at", { ascending: false }).limit(1).maybeSingle());
@@ -70,12 +80,15 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
   const [entriesRes, matchesRes] = await Promise.all([
     db
       .from("entries")
-      .select("created_at,players(id,name,rating)")
+      .select("created_at,player_id,players(id,name,rating)")
       .eq("tournament_id", t.id)
-      .order("created_at"),
+      .order("created_at")
+      .order("player_id"),
     db
       .from("matches")
-      .select("id,round_number,board_number,white_player_id,black_player_id,result,pgn")
+      .select(
+        "id,round_number,board_number,white_player_id,black_player_id,result,pgn,pool_number,revision",
+      )
       .eq("tournament_id", t.id)
       .order("round_number")
       .order("board_number"),
@@ -100,6 +113,8 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
     blackId: m.black_player_id,
     result: m.result as Result,
     pgn: m.pgn,
+    pool: m.pool_number,
+    revision: m.revision,
   }));
 
   return {
@@ -111,5 +126,29 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
     players,
     matches,
     demo: false,
+    settings: eventSettingsSchema.parse({ ...t.settings, capacity: t.capacity }),
   };
+}
+
+/** Only call after the administrator gate; these records are never public props. */
+export async function loadAdminAudit(tournamentId: string) {
+  const { data, error } = await getDb()
+    .from("result_audit")
+    .select(
+      "id,match_id,old_result,result,reason,edited_by,created_at,revision,matches!inner(tournament_id)",
+    )
+    .eq("matches.tournament_id", tournamentId)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    matchId: row.match_id,
+    at: row.created_at,
+    oldResult: row.old_result as Result,
+    result: row.result as Exclude<Result, null>,
+    reason: row.reason,
+    editor: row.edited_by,
+    revision: row.revision,
+  }));
 }

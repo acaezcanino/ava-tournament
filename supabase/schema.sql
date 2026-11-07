@@ -90,6 +90,40 @@ create table if not exists public.matches (
   unique (tournament_id, round_number, board_number)
 );
 
+-- Additive upgrade for an existing compatible round-robin schema.
+-- The old-prototype guard above must pass before these statements run.
+alter table public.tournaments add column if not exists settings jsonb not null default '{}';
+alter table public.matches add column if not exists pool_number int not null default 1 check (pool_number between 1 and 64);
+
+-- Settings and roster changes take the same event lock as schedule publication.
+create or replace function public.update_tournament_settings(p_tournament uuid, p_name text, p_venue text, p_settings jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare current_status text; participants int; cap int; pools int;
+begin
+  select status into current_status from public.tournaments where id=p_tournament for update;
+  if not found then raise exception 'Tournament not found' using errcode='AV404'; end if;
+  if current_status <> 'registration' then raise exception 'Settings are locked after publication' using errcode='AV409'; end if;
+  if p_settings is null or jsonb_typeof(p_settings) <> 'object' then raise exception 'Invalid settings'; end if;
+  cap := (p_settings->>'capacity')::int;
+  pools := (p_settings->>'poolCount')::int;
+  if cap is null or cap not between 2 and 128 or pools is null or pools not between 1 and 64 or pools*2>cap then
+    raise exception 'Invalid capacity or pool count';
+  end if;
+  if (p_settings->>'minutes') is null or (p_settings->>'minutes')::int not between 1 and 240
+    or (p_settings->>'increment') is null or (p_settings->>'increment')::int not between 0 and 120
+    or coalesce(length(p_settings->>'rules'),0)>2000 then raise exception 'Invalid event rules'; end if;
+  if jsonb_typeof(p_settings->'playerPools') is distinct from 'object' then raise exception 'Invalid pool assignments'; end if;
+  if exists(select 1 from jsonb_each_text(p_settings->'playerPools') a where a.value::int not between 1 and pools) then
+    raise exception 'Nonexistent pool'; end if;
+  select count(*) into participants from public.entries where tournament_id=p_tournament;
+  if participants>cap then raise exception 'Capacity is below the registered player count' using errcode='AV409'; end if;
+  if p_name is null or length(trim(p_name)) not between 3 and 120 or p_venue is null or length(p_venue)>160 then raise exception 'Invalid event details'; end if;
+  update public.tournaments set name=trim(p_name),venue=p_venue,capacity=cap,settings=p_settings where id=p_tournament;
+end;
+$$;
+revoke all on function public.update_tournament_settings(uuid,text,text,jsonb) from public,anon,authenticated;
+grant execute on function public.update_tournament_settings(uuid,text,text,jsonb) to service_role;
+
 -- Every official result is recorded here with the admin who entered it.
 create table if not exists public.result_audit (
   id uuid primary key default gen_random_uuid(),
@@ -108,6 +142,15 @@ create index if not exists matches_black_idx on public.matches (black_player_id)
 create index if not exists entries_player_idx on public.entries (player_id);
 create index if not exists tournaments_status_idx on public.tournaments (status);
 create index if not exists result_audit_match_idx on public.result_audit (match_id);
+
+-- Additive audit/correction metadata; historical finalized matches begin at revision 1.
+alter table public.matches add column if not exists revision int not null default 0;
+update public.matches set revision=1 where result is not null and revision=0;
+alter table public.result_audit add column if not exists old_result text;
+alter table public.result_audit add column if not exists old_pgn text;
+alter table public.result_audit add column if not exists pgn text;
+alter table public.result_audit add column if not exists reason text not null default 'Initial result';
+alter table public.result_audit add column if not exists revision int not null default 1;
 
 -- ---------------------------------------------------------------------
 -- 3. Row Level Security: enabled everywhere, no client policies.
@@ -185,58 +228,66 @@ $$;
 create or replace function public.publish_round_robin(p_tournament uuid, p_schedule jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
-  current_status text;
-  n int;
-  expected int;
-  max_round int;
-  r record;
-  seen text[] := '{}';
-  key_pair text;
+  current_status text; current_settings jsonb; roster uuid[]; membership jsonb := '{}';
+  sizes int[]; pool_count int; pool_size int; player_pool int; n int; i int;
+  expected int := 0; pool_rounds int; r record; seen text[] := '{}'; key_pair text;
 begin
-  select status into current_status from public.tournaments where id = p_tournament for update;
-  if not found then raise exception 'Tournament not found' using errcode = 'AV404'; end if;
-  if current_status <> 'registration' then
-    raise exception 'Pairings already locked' using errcode = 'AV409';
+  select status,
+    jsonb_build_object('capacity',capacity,'poolCount',1,'minutes',10,'increment',5,'rules','','playerPools','{}'::jsonb)
+      || settings || jsonb_build_object('capacity',capacity)
+    into current_status,current_settings from public.tournaments where id=p_tournament for update;
+  if not found then raise exception 'Tournament not found' using errcode='AV404'; end if;
+  if current_status <> 'registration' then raise exception 'Pairings already locked' using errcode='AV409'; end if;
+  if jsonb_typeof(p_schedule) is distinct from 'object'
+     or p_schedule->'settings' is distinct from current_settings then
+    raise exception 'Settings changed; refresh and generate again' using errcode='AV409';
   end if;
-  select count(*) into n from public.entries where tournament_id = p_tournament;
-  if n < 2 or n > 128 then raise exception 'Require 2-128 players'; end if;
-  expected := n * (n - 1) / 2;
-  max_round := case when mod(n, 2) = 0 then n - 1 else n end;
-  if jsonb_typeof(p_schedule) <> 'array' or jsonb_array_length(p_schedule) <> expected then
-    raise exception 'Incorrect number of matches';
+  select array_agg(player_id order by created_at,player_id) into roster from public.entries where tournament_id=p_tournament;
+  n := coalesce(array_length(roster,1),0);
+  pool_count := (current_settings->>'poolCount')::int;
+  if n not between 2 and 128 or n>(current_settings->>'capacity')::int or pool_count not between 1 and 64 then
+    raise exception 'Invalid roster or pool count';
   end if;
-  for r in
-    select x.* from jsonb_to_recordset(p_schedule) as x(round int, board int, white_id uuid, black_id uuid)
+  sizes := array_fill(0,array[pool_count]);
+  for i in 1..n loop
+    player_pool := coalesce((current_settings->'playerPools'->>(roster[i]::text))::int,mod(i-1,pool_count)+1);
+    if player_pool not between 1 and pool_count then raise exception 'Invalid assignment'; end if;
+    membership := jsonb_set(membership,array[roster[i]::text],to_jsonb(player_pool));
+    sizes[player_pool] := sizes[player_pool]+1;
+  end loop;
+  foreach pool_size in array sizes loop
+    if pool_size<2 then raise exception 'Every pool needs at least two players'; end if;
+    expected := expected+pool_size*(pool_size-1)/2;
+  end loop;
+  if jsonb_typeof(p_schedule->'matches') is distinct from 'array' then raise exception 'Invalid match list'; end if;
+  if jsonb_array_length(p_schedule->'matches')<>expected then raise exception 'Incorrect number of matches'; end if;
+  for r in select * from jsonb_to_recordset(p_schedule->'matches')
+    as x(round int,board int,white_id uuid,black_id uuid,pool int)
   loop
-    if r.round not between 1 and max_round or r.board not between 1 and floor(n::numeric / 2)::int then
+    if r.pool is null or r.pool not between 1 and pool_count
+      or r.white_id is null or r.black_id is null or r.white_id=r.black_id then raise exception 'Invalid pairing'; end if;
+    if (membership->>(r.white_id::text))::int is distinct from r.pool
+      or (membership->>(r.black_id::text))::int is distinct from r.pool then
+      raise exception 'Players must belong to the same assigned pool';
+    end if;
+    pool_rounds := case when mod(sizes[r.pool],2)=0 then sizes[r.pool]-1 else sizes[r.pool] end;
+    if r.round is null or r.round not between 1 and pool_rounds or r.board is null or r.board not between 1 and n/2 then
       raise exception 'Invalid round or board';
     end if;
-    if r.white_id = r.black_id then raise exception 'Self-pairing'; end if;
-    if not exists (select 1 from public.entries where tournament_id = p_tournament and player_id = r.white_id)
-       or not exists (select 1 from public.entries where tournament_id = p_tournament and player_id = r.black_id) then
-      raise exception 'Non-participant in bracket';
-    end if;
-    -- Every unordered pair may appear exactly once.
-    key_pair := least(r.white_id::text, r.black_id::text) || ':' || greatest(r.white_id::text, r.black_id::text);
-    if key_pair = any(seen) then raise exception 'Repeated pairing'; end if;
-    seen := array_append(seen, key_pair);
-    insert into public.matches (tournament_id, round_number, board_number, white_player_id, black_player_id)
-      values (p_tournament, r.round, r.board, r.white_id, r.black_id);
+    key_pair := least(r.white_id::text,r.black_id::text)||':'||greatest(r.white_id::text,r.black_id::text);
+    if key_pair=any(seen) then raise exception 'Repeated pairing'; end if;
+    seen := array_append(seen,key_pair);
+    insert into public.matches(tournament_id,round_number,board_number,white_player_id,black_player_id,pool_number)
+      values(p_tournament,r.round,r.board,r.white_id,r.black_id,r.pool);
   end loop;
-  -- No player may appear twice in the same round.
   if exists (
     select 1 from (
-      select round_number, player_id, count(*) as cnt from (
-        select round_number, white_player_id as player_id from public.matches where tournament_id = p_tournament
-        union all
-        select round_number, black_player_id from public.matches where tournament_id = p_tournament
-      ) both_colors
-      group by round_number, player_id having count(*) > 1
-    ) bad
-  ) then
-    raise exception 'Duplicate player within round';
-  end if;
-  update public.tournaments set status = 'active' where id = p_tournament;
+      select round_number,white_player_id as player_id from public.matches where tournament_id=p_tournament
+      union all
+      select round_number,black_player_id from public.matches where tournament_id=p_tournament
+    ) participants group by round_number,player_id having count(*)>1
+  ) then raise exception 'Duplicate player within round'; end if;
+  update public.tournaments set status='active' where id=p_tournament;
 end;
 $$;
 
@@ -246,20 +297,27 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare
   tid uuid;
 begin
-  if p_result not in ('1-0', '0-1', '1/2-1/2', 'forfeit-white', 'forfeit-black') then
+  if p_result is null or p_result not in ('1-0', '0-1', '1/2-1/2', 'forfeit-white', 'forfeit-black') then
     raise exception 'Invalid result';
   end if;
   if p_editor is null or length(p_editor) < 3 then raise exception 'Invalid admin'; end if;
   if not exists (select 1 from public.matches where id = p_match) then
     raise exception 'Match not found' using errcode = 'AV404';
   end if;
-  update public.matches set result = p_result, pgn = p_pgn, finished_at = now()
+  -- Serialize results for an event: concurrent final games must see each other's
+  -- commits before deciding whether every match has finished.
+  select tournament_id into tid from public.matches where id = p_match;
+  perform 1 from public.tournaments where id = tid for update;
+  if not exists (select 1 from public.tournaments where id = tid and status = 'active') then
+    raise exception 'Tournament is not active' using errcode = 'AV409';
+  end if;
+  update public.matches set result = p_result, pgn = p_pgn, finished_at = now(), revision=1
     where id = p_match and result is null
     returning tournament_id into tid;
   if not found then
     raise exception 'This match is already finalized' using errcode = 'AV409';
   end if;
-  insert into public.result_audit (match_id, result, edited_by) values (p_match, p_result, p_editor);
+  insert into public.result_audit (match_id, result, edited_by,pgn) values (p_match, p_result, p_editor,p_pgn);
   if not exists (select 1 from public.matches where tournament_id = tid and result is null) then
     update public.tournaments set status = 'completed' where id = tid and status = 'active';
   end if;
@@ -275,3 +333,26 @@ grant execute on function public.register_existing_player(uuid, uuid) to service
 grant execute on function public.unregister_player(uuid, uuid) to service_role;
 grant execute on function public.publish_round_robin(uuid, jsonb) to service_role;
 grant execute on function public.finalize_match(uuid, text, text, text) to service_role;
+
+-- Corrections retain the old value and reject stale browser revisions.
+create or replace function public.correct_match(p_match uuid,p_result text,p_pgn text,p_reason text,p_editor text,p_expected_revision int)
+returns void language plpgsql security definer set search_path='' as $$
+declare tid uuid; previous public.matches%rowtype;
+begin
+  if p_result is null or p_result not in ('1-0','0-1','1/2-1/2','forfeit-white','forfeit-black') then raise exception 'Invalid result'; end if;
+  if p_reason is null or length(trim(p_reason)) not between 5 and 500 then raise exception 'Explain the correction in 5-500 characters'; end if;
+  if p_editor is null or length(p_editor)<3 then raise exception 'Invalid admin'; end if;
+  select tournament_id into tid from public.matches where id=p_match;
+  if not found then raise exception 'Match not found' using errcode='AV404'; end if;
+  perform 1 from public.tournaments where id=tid for update;
+  if not exists(select 1 from public.tournaments where id=tid and status in ('active','completed')) then raise exception 'Tournament cannot be edited' using errcode='AV409'; end if;
+  select * into previous from public.matches where id=p_match for update;
+  if previous.result is null then raise exception 'Record an initial result first' using errcode='AV409'; end if;
+  if p_expected_revision is distinct from previous.revision then raise exception 'Result changed. Refresh before correcting it' using errcode='AV409'; end if;
+  update public.matches set result=p_result,pgn=p_pgn,revision=previous.revision+1 where id=p_match;
+  insert into public.result_audit(match_id,old_result,result,old_pgn,pgn,reason,edited_by,revision)
+    values(p_match,previous.result,p_result,previous.pgn,p_pgn,trim(p_reason),p_editor,previous.revision+1);
+end;
+$$;
+revoke all on function public.correct_match(uuid,text,text,text,text,int) from public,anon,authenticated;
+grant execute on function public.correct_match(uuid,text,text,text,text,int) to service_role;

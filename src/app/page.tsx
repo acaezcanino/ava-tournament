@@ -19,6 +19,9 @@ export default async function HomePage() {
           Run your in-person chess tournament. Publish the pairings, track results and see who is
           leading—live from any device.
         </p>
+        <Link className="button" href="/start">
+          New here? Start here
+        </Link>
       </section>
 
       {tournament ? (

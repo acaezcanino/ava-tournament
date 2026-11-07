@@ -20,6 +20,8 @@ Open http://localhost:3000. The public tournament page is `/` and the organizer 
 
 ## Commands
 
+For the latest local acceptance workflow, backup/recovery behavior and service blockers, read [keyless readiness](docs/KEYLESS_READINESS.md).
+
 | Command                | What it does                                       |
 | ---------------------- | -------------------------------------------------- |
 | `npm run dev`          | Start the local development server                 |
@@ -34,7 +36,8 @@ Open http://localhost:3000. The public tournament page is `/` and the organizer 
 
 ## How the tournament works
 
-- **Round robin only**: for N players there are N×(N−1)/2 games; every pair meets exactly once.
+- Organizers can configure capacity, multiple pools, manual player assignments, time control and event notes before publication. Each pool runs an independent round robin. See [dynamic event settings and local test steps](docs/EVENT_CONFIGURATION.md).
+- **Round robin only**: for N players in a pool there are N×(N−1)/2 games; every pair in that pool meets exactly once.
   Pairings are generated once (circle/Berger method) and never change based on scores.
 - **Scoring**: win = 1, draw = ½, loss = 0. Forfeits count as a win/loss.
 - **Odd number of players**: one player sits out each round (a bye) and gets **no** point.

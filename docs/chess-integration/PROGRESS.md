@@ -1,5 +1,41 @@
 # Progress — chess round-robin integration
 
+## Review branch: onboarding and release preparation
+
+The owner authorized committing and pushing `feat/codex-main-local-verification`. This branch includes dynamic multi-pool configuration, draft recovery, audited corrections, exports/backups and simplified onboarding. The newer upstream Vercel framework and Supabase temporary-file ignore changes are preserved when preparing this branch. Production `main`, remote SQL and production deployment remain outside this push.
+
+New user flow: `/start` offers spectator, player and organizer entry points; `/practice` stays publicly available without an account; `/admin` uses server-verified approved accounts when live services are enabled. The practice organizer has progress steps and sample players, while public registration distinguishes active/closed events and omits infrastructure setup jargon.
+
+Onboarding and authorization tests now join the existing complete tournament, recovery and SQL tests. CI runs for feature-branch pushes as well as main and pull requests. Final check results and the pushed revision are reported in the handoff; real Clerk sign-in and Supabase compatibility still require owner configuration and staging verification.
+
+Implementation notes below describe earlier local snapshots; their “uncommitted/not pushed” statements are historical.
+
+## Current Codex work: readiness without keys
+
+The current branch remains `feat/codex-main-local-verification`; changes are local and uncommitted. No push, merge, remote SQL or deployment was performed.
+
+Added: validated JSON practice backup/restore with review and undo, protected recovery of malformed browser state, CSV/PGN exports for practice/live organizers, print styles, per-event/match draft recovery, inline result review, audited corrections and stale-revision rejection in SQL/API, administrator-only audit history, live public polling, completion summaries and loading/error fallbacks. Automatic size-balanced groups remain the default.
+
+Final checks: `npm run check` passed (typecheck, lint, 179 tests and the full production build); `npm run format:check` and `git diff --check` also passed. Tests include a complete eight-player/two-pool component workflow, all 12 saved results, correction/audit history, reload/remount recovery, drafts after failed saves, blocked storage, import confirmation and live-only polling. The database tests execute actual SQL on isolated embedded PostgreSQL. Local HTTP checks returned 200 for `/`, `/admin` and the public demo API; the API excludes audit and secret fields. Dependency installation reported zero vulnerabilities.
+
+Remaining service blockers: existing Supabase schema compatibility/migration, private database and Clerk configuration, real authentication and persistence verification, and approved Vercel deployment. Real browser/mobile visual QA remains a separate manual check; simulated DOM tests are not claimed as a Chrome end-to-end run. See docs/KEYLESS_READINESS.md for the acceptance run and operational gaps.
+
+Next for the friend: run the local workflow in docs/KEYLESS_READINESS.md with fictional players, including backup/restore and a correction; record any confusing labels or mobile layout issues. Next for the owner: review the database schema before adding private keys in ignored local configuration.
+
+## Current Codex work: dynamic event configuration
+
+Branch: `feat/codex-main-local-verification`, based on merged PR #1 / main `69353f5`, in a separate worktree. Earlier Codex foundation work is preserved in its original checkout. Current changes are local and uncommitted; nothing was pushed, merged, deployed or applied to Supabase.
+
+Implemented: editable event capacity, pool count, automatic/manual assignments, physical time-control settings and event notes. Live and practice setup share the same settings form and validation. Scheduling derives rounds from each pool's roster, keeps boards unique, and prohibits cross-pool games. Public views select a pool and calculate its standings independently. The organizer demo includes a read-only public preview of the saved practice event.
+
+Live backend: authorized settings PATCH route; atomic locked settings updates; settings snapshot validation and per-pool scheduling in SQL. The SQL upgrade is additive for compatible round-robin databases and refuses the old prototype schema. Existing remote Supabase compatibility and credentials remain unresolved.
+
+Checks: final `npm run check` passed (typecheck, lint, 162 tests and full production build), and `npm run format:check` passed. Tests include actual schema/functions running on an isolated embedded PostgreSQL database. Read-only localhost checks returned 200 for `/`, `/admin` and `/api/tournaments/demo`; the organizer response contains the capacity/pool settings form, and the public API includes normalized event settings. Interactive browser testing of the new form is still a manual follow-up; no new browser completion claim is made. See docs/EVENT_CONFIGURATION.md for test steps and verification limits.
+
+Next for the friend: test a local eight-player/two-pool event (12 matches), change manual assignments before publication, record results, inspect the public preview and reload. Do not edit schema/auth files concurrently. Next for the owner: review the existing Supabase schema before approving any migration; add private credentials only through ignored environment files.
+
+The sections below are the earlier merged-PR snapshot; their branch/push status and remaining-work list are historical.
+
 Last updated: 2026-11-06 · Branch: `claude/chess-tournament-app-2f0ffa` (not pushed)
 
 ## Works now (demo mode, no accounts needed)

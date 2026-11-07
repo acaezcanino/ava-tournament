@@ -9,7 +9,7 @@ This guide takes you from "demo only" to a live tournament site. Do one step at 
 - **Vercel** hosts the website.
 - The browser never talks to Supabase directly. Only the server does, using a secret key.
 
-**Demo mode:** with no environment variables at all, the site still works as a clearly labelled preview with fictional data. Nothing is saved. You can deploy to Vercel first (Part D) and add Supabase and Clerk later.
+**Demo mode:** with no environment variables at all, the site works as a clearly labelled preview with fictional data. Practice events are saved in the current browser only; no official database records are changed. The public `/practice` route remains available even after real services are enabled. Deployment still requires owner approval.
 
 ---
 
@@ -55,14 +55,19 @@ This guide takes you from "demo only" to a live tournament site. Do one step at 
 
 ## Part C. Local setup (`.env.local`)
 
+Use Node 24 (`node --version` starts with `v24`). This branch uses an explicit `ENABLE_LIVE_EVENTS` switch: keep it `false` while checking the demo; after reviewing/applying the compatible schema and adding credentials, set it to `true` for staging verification. Vercel also needs this setting and Node 24. Adding keys alone does not enable database operations.
+
+Dynamic pool settings require the current schema functions and the `tournaments.settings` / `matches.pool_number` columns. Read [EVENT_CONFIGURATION.md](EVENT_CONFIGURATION.md) before upgrading an existing database. No database reset or migration is automatic.
+
 1. In the project folder, copy `.env.example` to a new file named `.env.local`.
-2. Fill in the five values:
+2. Fill in the service values and the live-events switch:
    ```
    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_...
    CLERK_SECRET_KEY=sk_...
    ADMIN_CLERK_USER_IDS=user_...
    SUPABASE_URL=https://....supabase.co
    SUPABASE_SERVICE_ROLE_KEY=...
+   ENABLE_LIVE_EVENTS=false
    ```
    (Leave `ADMIN_CLERK_USER_IDS` empty for now if you do not know your user ID yet.)
 3. `.env.local` is git-ignored. Never commit it.
@@ -76,7 +81,7 @@ This guide takes you from "demo only" to a live tournament site. Do one step at 
 1. Go to https://vercel.com/new and sign in with GitHub.
 2. Under **Import Git Repository** choose **acaezcanino/ava-tournament** (grant Vercel access to it if asked).
 3. Set **Framework Preset** to **Next.js**. Leave build and output settings at their defaults.
-4. Open **Environment Variables** and add all five names from `.env.example` with the same values as `.env.local`. Add them for Production (and Preview if you want preview deployments to work live). Do not add `NEXT_PUBLIC_` to the Supabase or Clerk secret names.
+4. Open **Environment Variables** and add all six names from `.env.example`. Use separate staging credentials for live preview testing. Set `ENABLE_LIVE_EVENTS=true` only after the compatible schema and access controls are verified. Do not add `NEXT_PUBLIC_` to the Supabase or Clerk secret names.
 5. Click **Deploy**.
 6. After deploying, open **Project Settings, Git** and confirm the **Production Branch** is `main`. Every merge to `main` deploys to production.
 7. If you add or change variables later, **redeploy** (Deployments, the three dots, Redeploy) so they take effect.

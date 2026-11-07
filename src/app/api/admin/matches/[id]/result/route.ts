@@ -1,4 +1,4 @@
-import { Chess } from "chess.js";
+import { validateResultPgn } from "@/lib/results";
 import { z } from "zod";
 import { getDb } from "@/lib/db";
 import {
@@ -36,12 +36,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // Optional PGN: must be legal and must not contradict the selected result.
   if (pgn.trim()) {
     try {
-      const game = new Chess();
-      game.loadPgn(pgn);
-      const declared = game.header().Result;
-      if (declared && declared !== "*" && declared !== result) {
-        return fail(400, "PGN result does not match the selected result.");
-      }
+      validateResultPgn(result, pgn);
     } catch (e) {
       return fail(400, `Invalid PGN: ${e instanceof Error ? e.message : "could not be parsed"}`);
     }
@@ -58,5 +53,38 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return ok({ message: "Official result recorded. Standings updated." });
   } catch (e) {
     return unexpected(e);
+  }
+}
+
+const correctionPayload = payload.extend({
+  reason: z.string().trim().min(5).max(500),
+  expectedRevision: z.number().int().min(1),
+});
+export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const admin = await requireAdmin();
+  if ("response" in admin) return admin.response;
+  const { id } = await params;
+  if (!isUuid(id)) return fail(404, "Match not found.");
+  const body = await parseBody(req, correctionPayload);
+  if ("response" in body) return body.response;
+  const { result, pgn, reason, expectedRevision } = body.data;
+  try {
+    validateResultPgn(result, pgn);
+  } catch (error) {
+    return fail(400, error instanceof Error ? error.message : "Invalid PGN.");
+  }
+  try {
+    const { error } = await getDb().rpc("correct_match", {
+      p_match: id,
+      p_result: result,
+      p_pgn: pgn.trim() ? pgn : null,
+      p_reason: reason,
+      p_editor: admin.adminId,
+      p_expected_revision: expectedRevision,
+    });
+    if (error) return dbError(error);
+    return ok({ message: "Correction saved with its previous value and reason." });
+  } catch (error) {
+    return unexpected(error);
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { Player, RoundMatch } from "@/lib/tournament";
 import { MoveRecorder } from "./MoveRecorder";
 import { RESULT_NAME, byesForRound, nameLookup, roundNumbers } from "./shared";
@@ -22,6 +22,7 @@ export function RoundList({
 }: Props) {
   const [roundFilter, setRoundFilter] = useState<number | "all">("all");
   const [openMoveId, setOpenMoveId] = useState<string | null>(null);
+  const filterId = useId();
 
   const lookup = nameLookup(players);
   const rounds = roundNumbers(matches);
@@ -32,9 +33,9 @@ export function RoundList({
   return (
     <div>
       <div className="filterRow">
-        <label htmlFor="round-filter">Show</label>
+        <label htmlFor={filterId}>Show</label>
         <select
-          id="round-filter"
+          id={filterId}
           value={roundFilter}
           onChange={(e) =>
             setRoundFilter(e.target.value === "all" ? "all" : Number(e.target.value))
