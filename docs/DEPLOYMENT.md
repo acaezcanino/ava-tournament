@@ -11,6 +11,14 @@ This guide takes you from "demo only" to a live tournament site. Do one step at 
 
 **Demo mode:** with no environment variables at all, the site works as a clearly labelled preview with fictional data. Practice events are saved in the current browser only; no official database records are changed. The public `/practice` route remains available even after real services are enabled. Deployment still requires owner approval.
 
+**The short version, in order**
+
+1. Create a new Supabase project and run `supabase/schema.sql` (Part A).
+2. Create a Clerk application and find your user ID (Part B).
+3. Try it on your computer with `ENABLE_LIVE_EVENTS=true` in `.env.local` (Part C).
+4. Add the same six settings to Vercel and redeploy (Part D). The Vercel project owner must do this.
+5. Run one small test event from start to finish (Part E).
+
 ---
 
 ## Part A. Supabase (the database)
@@ -26,7 +34,7 @@ This guide takes you from "demo only" to a live tournament site. Do one step at 
      1. In Supabase open **Table Editor**, look at `players`, `tournaments`, `games`. Do they contain real members or results?
      2. If yes, export each table first: Table Editor, open the table, then **Export** to CSV. You can also check **Database, Backups**.
      3. When you are sure, open **SQL Editor, New query**, paste the whole contents of `supabase/reset_old_prototype.sql`, and click **Run**. It permanently deletes the old tables, policies and functions (`is_admin`, `set_player_pin`, `member_login`). There is no undo.
-5. Open **SQL Editor, New query**, paste the whole contents of `supabase/schema.sql`, and click **Run**. You should see "Success". It is safe to run again later.
+5. Open **SQL Editor, New query**, paste the whole contents of `supabase/schema.sql`, and click **Run**. Use the file from the same version of the code you are deploying, because older copies lack the columns and functions newer screens need. You should see "Success". It is safe to run again later.
 6. Check it worked: open **Table Editor**. You should see `tournaments`, `players`, `entries`, `matches`, `result_audit`, `event_audit`, each marked with RLS enabled.
 7. Get your keys: **Project Settings, API** (or "API Keys" in newer dashboards).
    - **Project URL** (looks like `https://abcd1234.supabase.co`) is your `SUPABASE_URL`.
@@ -104,7 +112,10 @@ Go through these on the deployed site.
 - [ ] Create a tournament in `/admin`. Add at least 4 players (optionally with a rating). Removing a player works while registration is open.
 - [ ] Edit one enrolled name/rating before publication; verify the event snapshot and private activity. Older event rosters must remain unchanged.
 - [ ] Press **Generate all pairings**. 8 players give 28 games over 7 rounds; 7 players give 21 games with one bye per round. Players can no longer be removed.
+- [ ] Press **Start round 1**. Its boards show as playing on `/t/<tournament-id>`. Undo the start, confirm they go back to waiting, then start the round again. `event_audit` has a row for each action with the admin's user ID.
 - [ ] Enter a result (with or without PGN). Standings update; entering the same match again is refused.
+- [ ] Open **Open venue display** on the screen you will use at the event. Within 15 seconds of a result, the board and standings update. Check that names are readable from the back of the room.
+- [ ] Open `/t/<tournament-id>` on a phone and use **Find my board**.
 - [ ] On a separate staging event, review/confirm cancellation with a reason. Check the public cancellation notice, preserved results, private activity, and rejection of new/corrected results. Create the next event and verify that the previous `/t/<id>` still works.
 - [ ] A signed-out visitor can open `/t/<tournament-id>` and `/api/tournaments/<tournament-id>` (public read, no secrets), but cannot post results (the API returns 403).
 - [ ] In Supabase Table Editor, `result_audit` has a row for each result with the admin's user ID.
