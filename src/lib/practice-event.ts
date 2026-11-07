@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defaultEventSettings, eventSettingsSchema } from "./event-settings";
 import { generateEventSchedule } from "./event-schedule";
 import { validateResultPgn } from "./results";
-import type { Result } from "./tournament";
+import { generateLegacyRoundRobin, generateRoundRobin, type Result } from "./tournament";
 import { participantDetailsSchema } from "./participants";
 
 export const finalResultSchema = z.enum([
@@ -90,12 +90,17 @@ export function validatePracticeEvent(input: unknown): PracticeEvent {
   if (event.published) {
     const key = (m: (typeof event.matches)[number]) =>
       [m.pool ?? 1, m.round, m.board, m.whiteId, m.blackId].join(":");
-    const expected = generateEventSchedule(event.players, event.settings)
-      .map((m) => key({ ...m, revision: 0 }))
-      .sort();
-    const actual = event.matches.map(key).sort();
-    if (JSON.stringify(expected) !== JSON.stringify(actual))
-      throw new Error("Backup schedule does not match its locked roster and pools.");
+    const actual = JSON.stringify(event.matches.map(key).sort());
+    // Events saved before colors alternated keep the schedule they were published with.
+    const matches = [generateRoundRobin, generateLegacyRoundRobin].some(
+      (generate) =>
+        JSON.stringify(
+          generateEventSchedule(event.players, event.settings, generate)
+            .map((m) => key({ ...m, revision: 0 }))
+            .sort(),
+        ) === actual,
+    );
+    if (!matches) throw new Error("Backup schedule does not match its locked roster and pools.");
   }
   for (const match of event.matches) {
     if (match.result) validateResultPgn(match.result, match.pgn ?? "");

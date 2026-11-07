@@ -58,48 +58,30 @@ export function roundsCount(n: number): number {
   return n % 2 === 0 ? n - 1 : n;
 }
 
-/**
- * Circle/Berger method: each pair plays exactly once, with one bye per player when N is odd.
- * Colors are balanced where possible; for formally rated events, arbiters should review colors.
- * The output depends only on the order of `players`, never on any results.
- */
-export function generateRoundRobin(players: Player[]): RoundMatch[] {
+function validateField(players: Player[]) {
   const count = players.length;
   if (count < MIN_PLAYERS || count > MAX_PLAYERS) throw new Error("Requires 2–128 players");
   if (new Set(players.map((p) => p.id)).size !== count) throw new Error("Duplicate player IDs");
+}
 
-  const seat = new Map(players.map((p, i) => [p.id, i]));
-
-  // Orient every pairing as a regular (odd N) or near-regular (even N) tournament graph so
-  // White/Black counts are exactly equal (odd N) or differ by at most 1 (even N).
-  const whiteFirst = (a: string, b: string): boolean => {
-    const i = seat.get(a)!;
-    const j = seat.get(b)!;
-    if (count % 2 === 1) return (j - i + count) % count <= (count - 1) / 2;
-    const last = count - 1; // the player who never rotates in the even case
-    if (i === last || j === last) {
-      const other = i === last ? j : i;
-      // Alternate the last player's color by the opponent's seat parity.
-      return i === last ? other % 2 === 1 : other % 2 === 0;
-    }
-    const base = count - 1;
-    return (j - i + base) % base <= (base - 1) / 2;
-  };
-
-  // Odd N: add a phantom slot (null); whoever draws it sits out that round.
-  const slots: (string | null)[] = players.map((p) => p.id);
-  if (slots.length % 2 === 1) slots.push(null);
+/**
+ * The circle method: slot 0 stays put, every other slot moves one place each round, and slot i
+ * plays slot n-1-i. A null slot is the empty seat; whoever is opposite it has the bye.
+ */
+function circleSchedule(
+  seats: (string | null)[],
+  firstIsWhite: (a: string, b: string, position: number, round: number) => boolean,
+): RoundMatch[] {
+  const slots = [...seats];
   const n = slots.length;
-
   const matches: RoundMatch[] = [];
   for (let round = 1; round < n; round++) {
     let board = 1;
-    // Pair the first slot with the last, the second with the second-to-last, and so on.
     for (let i = 0; i < n / 2; i++) {
       const a = slots[i];
       const b = slots[n - 1 - i];
       if (a === null || b === null) continue; // bye
-      const aIsWhite = whiteFirst(a, b);
+      const aIsWhite = firstIsWhite(a, b, i, round);
       matches.push({
         id: `r${round}b${board}`,
         round,
@@ -110,10 +92,54 @@ export function generateRoundRobin(players: Player[]): RoundMatch[] {
         pgn: null,
       });
     }
-    // Rotate every slot except the first one place clockwise.
     slots.splice(1, 0, slots.pop()!);
   }
   return matches;
+}
+
+/**
+ * Circle/Berger method: each pair plays exactly once, with one bye per player when N is odd.
+ * The output depends only on the order of `players`, never on any results.
+ *
+ * Colors follow the seat: odd seats play White, even seats Black. Everyone moves one seat each
+ * round, so colors alternate. Slot i always faces slot n-1-i, whose parity is the opposite.
+ * - Odd N: the empty seat is the fixed slot, so a player's bye falls exactly where the seats wrap
+ *   around. Colors alternate with no repeats and White and Black counts are equal.
+ * - Even N: the fixed player alternates by round, and each other player repeats a color once,
+ *   around that game. Nobody plays the same color three times in a row, and counts differ by 1.
+ */
+export function generateRoundRobin(players: Player[]): RoundMatch[] {
+  validateField(players);
+  const ids = players.map((p) => p.id);
+  const seats = ids.length % 2 === 1 ? [null, ...ids] : ids;
+  return circleSchedule(seats, (_a, _b, position, round) =>
+    position === 0 ? round % 2 === 1 : position % 2 === 1,
+  );
+}
+
+/**
+ * The schedule published before colors alternated, which allowed long same-color runs. Kept only
+ * so saved practice events from that version still validate. Never use it for a new schedule.
+ */
+export function generateLegacyRoundRobin(players: Player[]): RoundMatch[] {
+  validateField(players);
+  const count = players.length;
+  const seat = new Map(players.map((p, i) => [p.id, i]));
+  const whiteFirst = (a: string, b: string): boolean => {
+    const i = seat.get(a)!;
+    const j = seat.get(b)!;
+    if (count % 2 === 1) return (j - i + count) % count <= (count - 1) / 2;
+    const last = count - 1; // the player who never rotates in the even case
+    if (i === last || j === last) {
+      const other = i === last ? j : i;
+      return i === last ? other % 2 === 1 : other % 2 === 0;
+    }
+    const base = count - 1;
+    return (j - i + base) % base <= (base - 1) / 2;
+  };
+  const ids: (string | null)[] = players.map((p) => p.id);
+  if (ids.length % 2 === 1) ids.push(null);
+  return circleSchedule(ids, whiteFirst);
 }
 
 /** Players who sit out each round (odd player counts only). Rounds with no byes are omitted. */

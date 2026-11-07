@@ -2,7 +2,11 @@ import { generateRoundRobin, type Player, type RoundMatch } from "./tournament";
 import { eventSettingsSchema, schedulePreview, type EventSettings } from "./event-settings";
 
 /** A complete round robin inside each pool; board numbers stay unique per event round. */
-export function generateEventSchedule(players: Player[], input: EventSettings): RoundMatch[] {
+export function generateEventSchedule(
+  players: Player[],
+  input: EventSettings,
+  generate: (players: Player[]) => RoundMatch[] = generateRoundRobin,
+): RoundMatch[] {
   if (players.some((p) => !p.id.trim())) throw new Error("Player IDs must not be empty");
   const settings = eventSettingsSchema.parse(input);
   const preview = schedulePreview(players, settings);
@@ -12,7 +16,7 @@ export function generateEventSchedule(players: Player[], input: EventSettings): 
   let offset = 0;
   const matches: RoundMatch[] = [];
   for (const pool of preview.pools) {
-    const schedule = generateRoundRobin(pool.players);
+    const schedule = generate(pool.players);
     matches.push(
       ...schedule.map((match) => ({
         ...match,

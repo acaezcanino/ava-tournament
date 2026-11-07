@@ -45,7 +45,7 @@ The more experienced developer owns environment variables, schema migration, bra
 - No production rate-limiting, spam prevention or real-time subscriptions; live public pages poll every 15 seconds while visible/online and offer manual refresh.
 - Rating is displayed only as an optional imported seed rating; there is no internal Elo engine.
 - Match PGN saves officially on result finalization. Per-match outcome/PGN drafts recover locally in the browser; shared/server autosave is not implemented.
-- Color allocation is heuristic. Official event arbiters should review the published schedule for color balance and local rules.
+- Colors alternate by seat: odd fields never repeat a color, even fields repeat at most once per player. Arbiters should still check the published schedule against local rules.
 - Registration requires Clerk sign-in, and the admin can create an entry without an account. Profile claiming/merging is future work.
 
 ## Assignment: teammate onboarding
