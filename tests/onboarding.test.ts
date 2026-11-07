@@ -30,10 +30,10 @@ it("gives spectators, players and organizers a clear starting path", () => {
       .getAttribute("href"),
   ).toBe("/practice");
   expect(screen.getByRole("link", { name: "View the tournament" }).getAttribute("href")).toBe(
-    "/#event",
+    "/#pairings",
   );
   expect(screen.getByRole("link", { name: "Find my next opponent" }).getAttribute("href")).toBe(
-    "/#event",
+    "/#follow-player",
   );
   expect(screen.getByRole("link", { name: "Open organizer dashboard" }).getAttribute("href")).toBe(
     "/admin",

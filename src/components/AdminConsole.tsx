@@ -10,7 +10,7 @@ import { EventSettingsForm } from "./EventSettingsForm";
 import { PoolOverview } from "./PoolOverview";
 import { ResultCorrection, AuditHistory, type AuditRow } from "./ResultCorrection";
 import { EventDownloads } from "./EventDownloads";
-import { OrganizerSteps } from "./OrganizerSteps";
+import { OrganizerSteps, OrganizerStage, PublishReview } from "./OrganizerSteps";
 import { ParticipantEditor } from "./ParticipantEditor";
 import { CancelEvent, EventActivity, type ActivityRow } from "./EventLifecycle";
 import { defaultEventSettings, schedulePreview } from "@/lib/event-settings";
@@ -57,39 +57,11 @@ export function AdminConsole({
     <div className="adminLayout">
       <div className="eyebrow">PRIVATE · ORGANIZER CONTROLS</div>
       <h1>Organizer dashboard</h1>
-      <p>
-        Set up the tournament, add players, publish the full schedule, and manually enter official
-        results after every game.
-      </p>
-      <OrganizerSteps
-        exists={Boolean(initial) && !creating}
-        ready={Boolean(initial && !schedulePreview(initial.players, initial.settings).error)}
-        published={Boolean(initial && initial.status !== "registration")}
-        remaining={initial?.matches.filter((m) => !m.result).length ?? 0}
-        cancelled={!creating && initial?.status === "cancelled"}
-      />
+      <p>Set up, publish and record results from your physical games.</p>
       {notice && (
         <div className="notice" role="status">
           {notice}
         </div>
-      )}
-      {initial && !creating && (
-        <>
-          <AuditHistory rows={audit} matches={initial.matches} />
-          <EventActivity rows={activity} />
-        </>
-      )}
-      {initial && !creating && (
-        <section className="card noPrint">
-          <h2>Export event</h2>
-          <EventDownloads event={initial} />
-        </section>
-      )}
-
-      {initial && !creating && ["completed", "cancelled"].includes(initial.status) && (
-        <button className="button" onClick={() => setCreating(true)}>
-          Create next event
-        </button>
       )}
       {creating && (
         <button className="button secondary" onClick={() => setCreating(false)}>
@@ -97,18 +69,24 @@ export function AdminConsole({
         </button>
       )}
       {initial && !creating ? (
-        <TournamentSection key={initial.id} initial={initial} busy={busy} request={request} />
+        <TournamentSection key={initial.id} initial={initial} busy={busy} request={request}
+          audit={audit} activity={activity} onNext={() => setCreating(true)} />
       ) : (
-        <CreateTournament busy={busy} request={request} />
+        <>
+          <OrganizerSteps exists={false} ready={false} published={false} remaining={0} />
+          <OrganizerStage stage={1} title="Set up event">
+            <CreateTournament busy={busy} request={request} />
+          </OrganizerStage>
+        </>
       )}
 
-      <div className="card">
-        <h3>Organizer guidance</h3>
+      <details className="card organizerTools">
+        <summary>Organizer guidance</summary>
         <p>
           Confirm participant names before publishing. Record results from the physical game sheets,
           use a reason when correcting a result, and keep an event backup.
         </p>
-      </div>
+      </details>
     </div>
   );
 }
@@ -131,14 +109,19 @@ function CreateTournament({ busy, request }: SectionProps) {
   );
 }
 
-function TournamentSection({ initial, busy, request }: SectionProps & { initial: TournamentData }) {
+function TournamentSection({ initial, busy, request, audit, activity, onNext }: SectionProps & {
+  initial: TournamentData; audit: AuditRow[]; activity: ActivityRow[]; onNext: () => void;
+}) {
   const [settingsDirty, setSettingsDirty] = useState(false);
+  const [publishing, setPublishing] = useState<string | null>(null);
   const [newPlayer, setNewPlayer] = useState("");
   const [newRating, setNewRating] = useState("");
   const openMatches = initial.matches.filter((m) => !m.result);
   const registering = initial.status === "registration";
   const preview = schedulePreview(initial.players, initial.settings);
   const cancelled = initial.status === "cancelled";
+  const publicationSnapshot = JSON.stringify([initial.name, initial.venue, initial.settings, initial.players]);
+  const reviewing = publishing === publicationSnapshot && !settingsDirty && !preview.error;
 
   async function addPlayer() {
     const parsed = newRating.trim() === "" ? null : Number(newRating);
@@ -159,39 +142,42 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
     }
   }
 
-  function generate() {
-    if (window.confirm("Publish all round-robin pairings? They will be locked once published.")) {
-      request(`/api/admin/tournaments/${initial.id}/generate`);
-    }
+  async function generate() {
+    if (busy || !registering || !reviewing) return;
+    if (await request(`/api/admin/tournaments/${initial.id}/generate`)) setPublishing(null);
   }
 
   return (
     <>
+      <div className="panelHead organizerSummary">
+        <div><h2>{initial.name}</h2><p>{initial.players.length} registered · {initial.status}</p></div>
+        <Link className="smallButton" href={`/t/${initial.id}`}>Public view ↗</Link>
+      </div>
+      <OrganizerSteps exists ready={!preview.error} published={!registering}
+        remaining={openMatches.length} cancelled={cancelled} settingsDirty={settingsDirty} />
+      <OrganizerStage stage={1} title="Set up event">
       {registering && (
+        <details className="organizerTools">
+        <summary>Edit event settings</summary>
         <EventSettingsForm
           key={JSON.stringify([initial.name, initial.venue, initial.settings])}
           initial={initial}
           players={initial.players}
           busy={busy}
-          onDirtyChange={setSettingsDirty}
+          onDirtyChange={(dirty) => { setSettingsDirty(dirty); if (dirty) setPublishing(null); }}
           onSave={(details) =>
             request(`/api/admin/tournaments/${initial.id}/settings`, details, "PATCH")
           }
         />
+        </details>
       )}
-      <div className="card">
-        <div className="panelHead">
-          <div>
-            <h2>{initial.name}</h2>
-            <p>
-              {initial.players.length} registered · {initial.status}
-            </p>
-          </div>
-          <Link className="smallButton" href={`/t/${initial.id}`}>
-            Public view ↗
-          </Link>
-        </div>
+      {!registering && <p>Settings locked · {initial.venue || "No venue specified"} · {initial.settings.minutes}+{initial.settings.increment} · {initial.settings.poolCount} pool(s). {initial.settings.rules}</p>}
+      {settingsDirty && <p role="status">Unsaved event settings. Save event settings before publishing.</p>}
+      </OrganizerStage>
 
+      <OrganizerStage stage={2} title="Add players">
+      <details className="card organizerTools" open={registering}>
+        <summary>Registered players ({initial.players.length})</summary>
         {registering ? (
           <>
             <label>
@@ -224,14 +210,6 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
               >
                 Add player
               </button>
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy || settingsDirty || Boolean(preview.error)}
-                onClick={generate}
-              >
-                Generate all pairings
-              </button>
             </div>
           </>
         ) : (
@@ -243,10 +221,9 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
         )}
 
         <PlayerChips players={initial.players} onRemove={registering ? removePlayer : undefined} />
-        {preview.error && registering && <p>{preview.error}</p>}
-        {settingsDirty && registering && <p>Save event settings before publishing.</p>}
-      </div>
       {registering && (
+        <details className="organizerTools">
+        <summary>Edit a registered player</summary>
         <ParticipantEditor
           players={initial.players}
           busy={busy}
@@ -258,18 +235,24 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
             )
           }
         />
+        </details>
       )}
-      <CancelEvent
-        status={initial.status}
-        busy={busy}
-        onCancel={(reason) =>
-          request(`/api/admin/tournaments/${initial.id}/cancel`, {
-            reason,
-            expectedStatus: initial.status,
-          })
-        }
-      />
+      </details>
+      </OrganizerStage>
 
+      <OrganizerStage stage={3} title="Publish pairings">
+        {registering ? <div className="card">
+          <p>Schedule preview: {preview.games} games · up to {preview.rounds} rounds · {initial.settings.poolCount} pool(s).</p>
+          {preview.error && <p role="status">{preview.error}</p>}
+          {settingsDirty && <p role="status">Save event settings before publishing.</p>}
+          {!reviewing && <button type="button" className="button" disabled={busy || settingsDirty || Boolean(preview.error)}
+            onClick={() => setPublishing(publicationSnapshot)}>Generate all pairings</button>}
+          {reviewing && <PublishReview preview={preview} poolCount={initial.settings.poolCount} busy={busy}
+            onConfirm={generate} onCancel={() => setPublishing(null)} />}
+        </div> : <p>{cancelled ? "Event closed. Existing schedule is preserved." : "Schedule published. Roster and event settings are locked."}</p>}
+      </OrganizerStage>
+
+      <OrganizerStage stage={4} title="Record results">
       {!cancelled && openMatches.length > 0 && (
         <div className="card">
           <h2>Enter match result</h2>
@@ -286,20 +269,8 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
           />
         </div>
       )}
-      {!registering && !cancelled && (
-        <ResultCorrection
-          players={initial.players}
-          matches={initial.matches}
-          busy={busy}
-          onCorrect={(match, result, pgn, reason) =>
-            request(
-              `/api/admin/matches/${match.id}/result`,
-              { result, pgn, reason, expectedRevision: match.revision ?? 1 },
-              "PATCH",
-            )
-          }
-        />
-      )}
+      {registering && <p>Publish the schedule before recording results.</p>}
+      {cancelled && <p>Event cancelled. Result entry is closed.</p>}
 
       {!cancelled && initial.matches.length > 0 && openMatches.length === 0 && (
         <div className="card">
@@ -310,12 +281,46 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
           </p>
         </div>
       )}
+      </OrganizerStage>
+      <OrganizerStage stage={5} title="Review and export">
       {!registering && (
+        <details className="card organizerTools">
+        <summary>Standings and schedule</summary>
         <PoolOverview
           players={initial.players}
           matches={initial.matches}
           settings={initial.settings}
         />
+        </details>
+      )}
+      {!registering && !cancelled && initial.matches.some((m) => m.result) && (
+        <details className="card organizerTools">
+          <summary>Correct a saved result</summary>
+          <ResultCorrection players={initial.players} matches={initial.matches} busy={busy}
+            onCorrect={(match, result, pgn, reason) => request(`/api/admin/matches/${match.id}/result`,
+              { result, pgn, reason, expectedRevision: match.revision ?? 1 }, "PATCH")} />
+        </details>
+      )}
+      <details className="card organizerTools">
+        <summary>Result history and event activity</summary>
+        <AuditHistory rows={audit} matches={initial.matches} />
+        <EventActivity rows={activity} />
+        {!audit.length && !activity.length && <p>No changes recorded yet.</p>}
+      </details>
+      <details className="card organizerTools">
+        <summary>Export event</summary>
+        <EventDownloads event={initial} />
+      </details>
+      {["completed", "cancelled"].includes(initial.status) && (
+        <button className="button" onClick={onNext}>Create next event</button>
+      )}
+      </OrganizerStage>
+      {cancelled ? <CancelEvent status={initial.status} busy={busy} onCancel={async () => false} /> : ["registration", "active"].includes(initial.status) && (
+        <details className="card organizerTools">
+          <summary>Event controls</summary>
+          <CancelEvent status={initial.status} busy={busy}
+            onCancel={(reason) => request(`/api/admin/tournaments/${initial.id}/cancel`, { reason, expectedStatus: initial.status })} />
+        </details>
       )}
     </>
   );

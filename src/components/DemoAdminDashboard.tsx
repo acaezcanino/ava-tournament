@@ -21,7 +21,7 @@ import {
 } from "@/lib/practice-event";
 import { PracticeBackup } from "./PracticeBackup";
 import { ResultCorrection, AuditHistory } from "./ResultCorrection";
-import { OrganizerSteps } from "./OrganizerSteps";
+import { OrganizerSteps, OrganizerStage, PublishReview } from "./OrganizerSteps";
 import { ParticipantEditor } from "./ParticipantEditor";
 import { CancelEvent, EventActivity } from "./EventLifecycle";
 import { PracticeHistory } from "./PracticeHistory";
@@ -116,27 +116,16 @@ export function DemoAdminDashboard() {
     <div className="adminLayout">
       <div className="eyebrow">DEMO · LOCAL PRACTICE MODE</div>
       <h1>Demo organizer dashboard</h1>
-      <p>
-        Try the full organizer workflow: register players, generate the round-robin schedule, enter
-        results, record moves and watch standings update.
-      </p>
+      <p>Practice the organizer workflow with data saved in this browser.</p>
 
       <div className="demoBanner" role="note">
         <strong>PREVIEW · PRACTICE ONLY</strong>
         <p>
-          This dashboard runs entirely in your browser as a local practice. Nothing is saved to the
-          database, and none of this appears on the public tournament page. Connect Clerk and
-          Supabase for official events.
+          Local practice only. Nothing is saved to the database or shown on the public tournament page.
         </p>
       </div>
 
-      <OrganizerSteps
-        exists={Boolean(state)}
-        ready={Boolean(state && !schedulePreview(state.players, state.settings).error)}
-        published={state?.published ?? false}
-        remaining={state?.matches.filter((m) => !m.result).length ?? 0}
-        cancelled={state?.cancelled ?? false}
-      />
+      {!state && <OrganizerSteps exists={false} ready={false} published={false} remaining={0} />}
 
       {notice && (
         <div className="notice" role="status">
@@ -147,6 +136,7 @@ export function DemoAdminDashboard() {
         <p role="alert">
           Browser storage is unavailable or full. Changes are in memory only; download a backup
           before closing this page.
+          {" "}<a href="#practice-backup">Open backup tools</a>
         </p>
       )}
       {recovered.error && (
@@ -195,9 +185,9 @@ export function DemoAdminDashboard() {
           state={state}
           save={save}
           setNotice={setNotice}
-          reset={reset}
         />
       ) : !raw ? (
+        <OrganizerStage stage={1} title="Set up event">
         <CreateDemoTournament
           onCreate={(name, venue, settings) => {
             save({
@@ -213,8 +203,11 @@ export function DemoAdminDashboard() {
             setNotice("Practice tournament created.");
           }}
         />
+        </OrganizerStage>
       ) : null}
 
+      <details id="practice-backup" tabIndex={-1} className="card organizerTools" open={storageWarning || Boolean(recovered.error)}>
+      <summary>Backup and export</summary>
       <PracticeBackup
         event={state}
         rawBackup={recovered.error ? (raw ?? undefined) : undefined}
@@ -225,6 +218,9 @@ export function DemoAdminDashboard() {
           setNotice("Practice backup restored. Official data was not changed.");
         }}
       />
+      </details>
+      <details className="card organizerTools">
+      <summary>Previous practice events</summary>
       <PracticeHistory
         event={state}
         onStartNew={() => {
@@ -239,14 +235,20 @@ export function DemoAdminDashboard() {
           setNotice("Archived practice event restored.");
         }}
       />
-      <div className="card noPrint">
-        <h3>Going live</h3>
+      </details>
+      {state && <details className="card organizerTools">
+        <summary>Reset practice event</summary>
+        <p>Download a backup before clearing the current practice event.</p>
+        <button type="button" className="button danger" onClick={reset}>Reset demo</button>
+      </details>}
+      <details className="card organizerTools noPrint">
+        <summary>Going live</summary>
         <p>
           Official events require an approved organizer account and shared storage set up by the
           event owner. Practice data stays in this browser and never changes official results.
         </p>
         <Link href="/start">Read the quick start for organizers and players</Link>
-      </div>
+      </details>
     </div>
   );
 }
@@ -272,18 +274,19 @@ type TournamentProps = {
   state: DemoState;
   save: (next: DemoState | null) => void;
   setNotice: (message: string) => void;
-  reset: () => void;
 };
 
-function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
+function DemoTournament({ state, save, setNotice }: TournamentProps) {
   const { players, matches, published } = state;
   const preview = schedulePreview(players, state.settings);
-  const [publishing, setPublishing] = useState(false);
+  const [publishing, setPublishing] = useState<string | null>(null);
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [showPublicPreview, setShowPublicPreview] = useState(false);
   const openMatches = matches.filter((m) => !m.result);
   const completed = matches.length - openMatches.length;
   const sampleCount = Math.min(state.settings.capacity, Math.max(8, state.settings.poolCount * 2));
+  const publicationSnapshot = JSON.stringify([state.name, state.venue, state.settings, players]);
+  const reviewing = publishing === publicationSnapshot && !settingsDirty && !preview.error;
 
   function addPlayer(name: string, rating: number | null) {
     if (published || state.cancelled) return;
@@ -303,14 +306,14 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
   }
 
   function generate() {
-    if (state.cancelled) return;
+    if (state.cancelled || published || !reviewing) return;
     try {
       save({
         ...state,
         matches: generateEventSchedule(players, state.settings).map((m) => ({ ...m, revision: 0 })),
         published: true,
       });
-      setPublishing(false);
+      setPublishing(null);
       setNotice("All round-robin pairings generated. Registration is now locked.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not generate pairings.");
@@ -331,43 +334,38 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
 
   return (
     <>
+      <div className="organizerSummary">
+        <h2>{state.name}</h2>
+        <p>{state.venue ? `${state.venue} · ` : ""}{players.length}/{state.settings.capacity} registered · {state.settings.poolCount} pool(s) · {state.settings.minutes}+{state.settings.increment} · {practiceStatus(state)} · practice</p>
+      </div>
+      <OrganizerSteps exists ready={!preview.error} published={published} remaining={openMatches.length}
+        cancelled={state.cancelled} settingsDirty={settingsDirty} />
+      <OrganizerStage stage={1} title="Set up event">
       {!published && !state.cancelled && (
+        <details className="organizerTools">
+        <summary>Edit event settings</summary>
         <EventSettingsForm
           initial={{ name: state.name, venue: state.venue, settings: state.settings }}
           players={players}
           onDirtyChange={(dirty) => {
             setSettingsDirty(dirty);
-            if (dirty) setPublishing(false);
+            if (dirty) setPublishing(null);
           }}
           onSave={({ name, venue, settings }) => {
             save({ ...state, name, venue, settings });
             setNotice("Event settings saved. Review the pool preview before publishing.");
-            setPublishing(false);
+            setPublishing(null);
             return true;
           }}
         />
+        </details>
       )}
-      <div className="card">
-        <div className="panelHead">
-          <div>
-            <h2>{state.name}</h2>
-            <p>
-              {state.venue ? `${state.venue} · ` : ""}
-              {players.length}/{state.settings.capacity} registered · {state.settings.poolCount}{" "}
-              pool(s) · {state.settings.minutes}+{state.settings.increment} ·{" "}
-              {state.cancelled
-                ? "cancelled"
-                : published
-                  ? "pairings generated"
-                  : "registration open"}{" "}
-              · practice
-            </p>
-          </div>
-          <button type="button" className="button danger" onClick={reset}>
-            Reset demo
-          </button>
-        </div>
-
+      {(published || state.cancelled) && <p>Event settings are locked. {state.settings.rules}</p>}
+      {settingsDirty && <p role="status">Unsaved event settings. Save event settings before publishing.</p>}
+      </OrganizerStage>
+      <OrganizerStage stage={2} title="Add players">
+      <details className="card organizerTools" open={!published && !state.cancelled}>
+        <summary>Registered players ({players.length})</summary>
         {published || state.cancelled ? (
           <p className="muted">
             {state.cancelled
@@ -396,33 +394,6 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
                 Add {sampleCount} sample players
               </button>
             )}
-            <div className="row" style={{ marginTop: 8 }}>
-              <button
-                type="button"
-                className="button secondary"
-                disabled={settingsDirty || Boolean(preview.error)}
-                onClick={() => setPublishing(true)}
-              >
-                Generate all round-robin pairings
-              </button>
-              {players.length < 2 && <span className="tiny muted">Add at least 2 players.</span>}
-            </div>
-            {preview.error && <p className="small">{preview.error}</p>}
-            {settingsDirty && <p role="status">Save event settings before publishing.</p>}
-            {publishing && (
-              <div className="notice" role="alert">
-                <p>
-                  Publish {preview.games} games across {state.settings.poolCount} pool(s)? Player
-                  assignments and event settings will be locked.
-                </p>
-                <button className="button" onClick={generate}>
-                  Confirm publish schedule
-                </button>{" "}
-                <button className="button secondary" onClick={() => setPublishing(false)}>
-                  Cancel
-                </button>
-              </div>
-            )}
           </>
         )}
 
@@ -430,8 +401,9 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
           players={players}
           onRemove={published || state.cancelled ? undefined : removePlayer}
         />
-      </div>
       {!published && !state.cancelled && (
+        <details className="organizerTools">
+        <summary>Edit a registered player</summary>
         <ParticipantEditor
           players={players}
           onSave={(id, name, rating) => {
@@ -440,18 +412,24 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
             return true;
           }}
         />
+        </details>
       )}
-      <CancelEvent
-        status={practiceStatus(state)}
-        reason={state.cancelReason}
-        onCancel={(reason) => {
-          save(cancelPracticeEvent(state, reason));
-          setNotice("Practice event cancelled; its records were preserved.");
-          return true;
-        }}
-      />
-      <EventActivity rows={state.activity ?? []} />
+      </details>
+      </OrganizerStage>
 
+      <OrganizerStage stage={3} title="Publish pairings">
+        {!published && !state.cancelled ? <div className="card">
+          <p>Schedule preview: {preview.games} games · up to {preview.rounds} rounds · {state.settings.poolCount} pool(s).</p>
+          {preview.error && <p role="status">{preview.error}</p>}
+          {settingsDirty && <p role="status">Save event settings before publishing.</p>}
+          {!reviewing && <button type="button" className="button" disabled={settingsDirty || Boolean(preview.error)}
+            onClick={() => setPublishing(publicationSnapshot)}>Generate all round-robin pairings</button>}
+          {reviewing && <PublishReview preview={preview} poolCount={state.settings.poolCount}
+            onConfirm={generate} onCancel={() => setPublishing(null)} />}
+        </div> : <p>{state.cancelled ? "Event closed. Existing schedule is preserved." : "Schedule published. Roster and event settings are locked."}</p>}
+      </OrganizerStage>
+
+      <OrganizerStage stage={4} title="Record results">
       {published && !state.cancelled && openMatches.length > 0 && (
         <div className="card">
           <h2>Enter match result</h2>
@@ -466,8 +444,26 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
           />
         </div>
       )}
-      {published && !state.cancelled && (
-        <>
+      {!published && !state.cancelled && <p>Publish the schedule before recording results.</p>}
+      {state.cancelled && <p>Event cancelled. Result entry is closed.</p>}
+      {published && !state.cancelled && openMatches.length === 0 && (
+        <div className="card">
+          <h2>All games complete</h2>
+          <p>Every practice game has a result. Review the standings, export a backup, then use Start another practice event to keep this record in local history.</p>
+        </div>
+      )}
+      </OrganizerStage>
+      <OrganizerStage stage={5} title="Review and export">
+      {published && <>
+        <p>{completed}/{matches.length} results · {state.settings.rules || "Standard chess rules"}</p>
+        <details className="card organizerTools">
+        <summary>Standings and schedule</summary>
+        <PoolOverview players={players} matches={matches} settings={state.settings} />
+        </details>
+      </>}
+      {published && !state.cancelled && completed > 0 && (
+        <details className="card organizerTools">
+          <summary>Correct a saved result</summary>
           <ResultCorrection
             players={players}
             matches={matches}
@@ -477,19 +473,14 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
               return true;
             }}
           />
-        </>
+        </details>
       )}
-      {published && <AuditHistory rows={state.audit} matches={matches} />}
-
-      {published && !state.cancelled && openMatches.length === 0 && (
-        <div className="card">
-          <h2>All games complete</h2>
-          <p>
-            Every practice game has a result. Review the standings below, export a backup, then use
-            Start another practice event to keep this record in local history.
-          </p>
-        </div>
-      )}
+      <details className="card organizerTools">
+        <summary>Result history and event activity</summary>
+        {published && <AuditHistory rows={state.audit} matches={matches} />}
+        <EventActivity rows={state.activity ?? []} />
+        {!state.audit.length && !state.activity?.length && <p>No changes recorded yet.</p>}
+      </details>
 
       {published && (
         <>
@@ -515,11 +506,18 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
               }}
             />
           )}
-          <p>
-            {completed}/{matches.length} results · {state.settings.rules || "Standard chess rules"}
-          </p>
-          <PoolOverview players={players} matches={matches} settings={state.settings} />
         </>
+      )}
+      </OrganizerStage>
+      {state.cancelled ? <CancelEvent status="cancelled" reason={state.cancelReason} onCancel={() => false} /> : practiceStatus(state) !== "completed" && (
+        <details className="card organizerTools">
+          <summary>Event controls</summary>
+          <CancelEvent status={practiceStatus(state)} onCancel={(reason) => {
+            save(cancelPracticeEvent(state, reason));
+            setNotice("Practice event cancelled; its records were preserved.");
+            return true;
+          }} />
+        </details>
       )}
     </>
   );

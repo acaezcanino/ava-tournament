@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SignInButton, useAuth } from "@clerk/nextjs";
 import type { TournamentData } from "@/lib/db";
@@ -79,6 +79,7 @@ export function TournamentView({
   practiceResults = true,
 }: Props) {
   const router = useRouter();
+  const viewId=useId();
   useEffect(() => {
     if (initial.demo) return;
     const refresh = () => {
@@ -92,7 +93,7 @@ export function TournamentView({
   const pool = pools.find((p) => p.number === poolNumber) ?? pools[0];
   const players = pool.players;
   const [tab, setTab] = useState<Tab>("pairings");
-  const [selectedPlayer, setSelectedPlayer] = useState(players[0]?.id || "");
+  const [selectedPlayer, setSelectedPlayer] = useState("");
   // Practice results for the illustrative demo only; never applied to live data.
   const [practice, setPractice] = useState<Record<string, Result>>({});
   const cancelled = initial.status === "cancelled";
@@ -108,7 +109,7 @@ export function TournamentView({
   const completed = matches.filter((m) => m.result).length;
   const allComplete = matches.length > 0 && completed === matches.length;
 
-  const current = players.find((p) => p.id === selectedPlayer) ?? players[0];
+  const current = players.find((p) => p.id === selectedPlayer);
   const currentId = current?.id ?? "";
   const next = current && !cancelled ? nextOpponent(current.id, matches, players) : null;
   const byeRounds = current
@@ -123,49 +124,16 @@ export function TournamentView({
           visible. Do not attend an upcoming pairing without confirmation from the organizer.
         </div>
       )}
-      <div className="notice">
-        <strong>
-          {initial.settings.minutes}+{initial.settings.increment} time control ·{" "}
-          {initial.players.length}/{initial.settings.capacity} registered · {pools.length} pool(s)
-        </strong>
-        <p>Standard chess scoring: win 1 · draw ½ · loss 0 · rest 0.</p>
-        {initial.settings.rules && <p>Event notes: {initial.settings.rules}</p>}
-        {pools.length > 1 && (
-          <label>
-            View pool
-            <select
-              aria-label="View pool"
-              value={pool.number}
-              onChange={(e) => setPoolNumber(Number(e.target.value))}
-            >
-              {pools.map((p) => (
-                <option key={p.number} value={p.number}>
-                  {p.name} ({p.players.length} players)
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {pools.length > 1 && (
-          <p>
-            Standings and opponents below are for {pool.name}. Each pool has its own final ranking.
-          </p>
-        )}
-      </div>
-      <div className="eventHeading">
+      <div className="eventHeading publicEventHeader">
         <div>
-          <div className="eyebrow">
-            {initial.demo
-              ? "ILLUSTRATIVE DATA · NOT A LIVE EVENT"
-              : `TOURNAMENT · ${initial.status.toUpperCase()}`}
-          </div>
+          <div className="eventStatus">{initial.demo?"Practice preview · ":""}{({registration:"Registration open",active:"In progress",completed:"Completed",cancelled:"Cancelled",demo:"Illustrative event"} as Record<string,string>)[initial.status]??initial.status}</div>
           <h2>{initial.name}</h2>
           <p>
             {initial.venue}
             {initial.startsAt ? ` · ${new Date(initial.startsAt).toLocaleDateString()}` : ""}
           </p>
         </div>
-        <div className="stats">
+        <div className="stats eventMetrics">
           <div>
             <strong>{players.length}</strong>
             <span>Players</span>
@@ -181,6 +149,13 @@ export function TournamentView({
             <span>Results</span>
           </div>
         </div>
+      </div>
+
+      <div className="eventUtilityBar">
+        <span>{initial.settings.minutes}+{initial.settings.increment} · Physical clocks</span>
+        <span>{initial.players.length}/{initial.settings.capacity} places · Round robin</span>
+        {pools.length>1&&<label>View pool<select aria-label="View pool" value={pool.number} onChange={e=>{setPoolNumber(Number(e.target.value));setSelectedPlayer("");}}>{pools.map(p=><option key={p.number} value={p.number}>{p.name} ({p.players.length} players)</option>)}</select></label>}
+        <details className="utilityDetails"><summary>Format and event rules</summary><p>Each pair within a pool plays once. Win 1 · draw ½ · loss 0 · rest 0. Pools have separate standings; there is no advancement between pools.</p>{initial.settings.rules&&<p>Event notes: {initial.settings.rules}</p>}</details>
       </div>
 
       {initial.demo ? (
@@ -211,18 +186,19 @@ export function TournamentView({
         </div>
       )}
 
-      <div className="split">
-        <div className="panel">
+      <div className="split eventMainGrid">
+        <div className="panel playerTracker" id="follow-player" tabIndex={-1}>
           <div className="panelHead">
             <h3>Follow a player</h3>
-            <span>Next pairing</span>
+            <span className="sectionLabel">YOUR NEXT BOARD</span>
           </div>
           <select
             value={currentId}
-            onChange={(e) => setSelectedPlayer(e.target.value)}
+            onChange={(e) => {const id=e.target.value;setSelectedPlayer(id);const assigned=pools.find(p=>p.players.some(player=>player.id===id));if(assigned)setPoolNumber(assigned.number);}}
             aria-label="Choose player"
           >
-            {players.map((p) => (
+            <option value="">Choose your name</option>
+            {initial.players.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -244,13 +220,18 @@ export function TournamentView({
               <strong>
                 {cancelled
                   ? "Event cancelled"
-                  : allComplete
-                    ? "Tournament complete"
-                    : "No scheduled match"}
+                  : !current
+                    ? "Find your next pairing"
+                    : !matches.length
+                      ? "Pairings not published"
+                      : allComplete
+                        ? "Tournament complete"
+                        : "Your games are complete"}
               </strong>
+              <p className="small">{cancelled?"Contact the organizer for event updates.":!current?"Select your name to see your opponent, board and color.":!matches.length?"Check back when the organizer publishes the schedule.":"All your scheduled games have a result. Follow the standings for the rest of the pool."}</p>
             </div>
           )}
-          {byeRounds.length > 0 && (
+          {!cancelled && byeRounds.length > 0 && (
             <p className="byeNote">
               Bye (sits out, no point) in round{byeRounds.length > 1 ? "s" : ""}{" "}
               {byeRounds.join(", ")}.
@@ -264,32 +245,35 @@ export function TournamentView({
             ) : initial.status === "registration" ? (
               <Registration tournamentId={initial.id} enabled={registrationEnabled} />
             ) : (
-              <p className="small">Registration is closed. Follow your scheduled games above.</p>
+              <p className="small">{cancelled?"Registration is closed. Contact the organizer for event updates.":"Registration is closed. Choose your name above to follow your games."}</p>
             )}
           </div>
         </div>
 
-        <div className="panel mainPanel">
-          <div className="tabbar" role="tablist" aria-label="Tournament sections">
+        <div className="panel mainPanel" id="pairings" tabIndex={-1}>
+          <div className="tabbar eventTabs" role="tablist" aria-label="Tournament sections">
             {TABS.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 role="tab"
-                id={`tab-${t.id}`}
+                id={`${viewId}-tab-${t.id}`}
                 aria-selected={tab === t.id}
-                aria-controls="tabpanel"
+                aria-controls={`${viewId}-tabpanel`}
+                tabIndex={tab===t.id?0:-1}
                 className={tab === t.id ? "active" : ""}
                 onClick={() => setTab(t.id)}
+                onKeyDown={e=>{let index=TABS.findIndex(item=>item.id===tab);if(e.key==="ArrowRight")index=(index+1)%TABS.length;else if(e.key==="ArrowLeft")index=(index+TABS.length-1)%TABS.length;else if(e.key==="Home")index=0;else if(e.key==="End")index=TABS.length-1;else return;e.preventDefault();setTab(TABS[index].id);const buttons=e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');buttons?.[index]?.focus();}}
               >
                 {t.label}
               </button>
             ))}
           </div>
 
-          <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`}>
+          <div role="tabpanel" id={`${viewId}-tabpanel`} aria-labelledby={`${viewId}-tab-${tab}`} tabIndex={0}>
             {tab === "pairings" && (
               <RoundList
+                key={pool.number}
                 players={players}
                 matches={matches}
                 renderActions={

@@ -58,10 +58,7 @@ export function EventSettingsForm({
   return (
     <form className="card" onSubmit={submit} onChange={() => onDirtyChange?.(true)}>
       <h2>Event settings</h2>
-      <p>
-        Save changes before generating pairings. Pools play independent round robins with separate
-        standings.
-      </p>
+      <p>Save before publishing. Each pool plays its own round robin with separate standings.</p>
       <div className="formGrid">
         <label>
           Event name
@@ -131,8 +128,8 @@ export function EventSettingsForm({
         </label>
       </div>
       <p className="small">
-        Scoring: win 1 · draw ½ · loss 0 · rest 0. Tiebreak: Sonneborn–Berger, then wins. Time
-        control is for physical clocks.
+        Scoring: win 1 · draw ½ · loss 0 · rest 0. Provisional tiebreak: Sonneborn–Berger, then wins.
+        Publish your official tiebreak policy in the event notes. Time control is for physical clocks.
       </p>
       {parsed.success && settings.poolCount > 1 && (
         <div className="formGrid">
@@ -174,7 +171,7 @@ export function EventSettingsForm({
       {preview && (
         <div className="notice" aria-live="polite">
           <strong>
-            Schedule preview: {preview.games} games · up to {preview.rounds} rounds
+            Estimated schedule: {preview.games} games · up to {preview.rounds} rounds
           </strong>
           {preview.pools.map((pool) => (
             <p key={pool.number}>

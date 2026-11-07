@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ClerkProvider, SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/nextjs";
 import { authConfigured } from "@/lib/db";
+import {SiteNavigation} from "@/components/SiteNavigation";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Chess Round · Tournament Manager",
-  description: "In-person round-robin chess tournaments, live standings, boards and results.",
+  title: {default:"AVA Tournament · Every round, in one place",template:"%s · AVA Tournament"},
+  description: "Run in-person round-robin chess events. Find your pairing, follow standings, and record official results with AVA Tournament.",
 };
 
 function AuthControls() {
@@ -31,24 +32,22 @@ function Shell({ children }: { children: React.ReactNode }) {
       <a className="skipLink" href="#main">
         Skip to content
       </a>
-      <header className="nav">
+      <header className="nav"><div className="appHeaderInner">
         <Link href="/" className="brand">
-          <span className="brandmark" aria-hidden="true">
-            ♞
-          </span>{" "}
-          Chess Round<span className="brandDot">.</span>
+          <span className="brandMonogram" aria-hidden="true">A<span>V</span>A</span>
+          <span className="brandWordmark"><span className="brandName">AVA<span className="brandDot">.</span></span><span className="brandSubtitle">TOURNAMENT</span></span>
         </Link>
-        <nav aria-label="Primary">
-          <Link href="/">Tournaments</Link>
-          <Link href="/admin">Organizer</Link>
+        <nav aria-label="Primary" className="navLinks">
+          <SiteNavigation/>
           <AuthControls />
         </nav>
-      </header>
+      </div></header>
       <main id="main" className="main">
         {children}
       </main>
       <footer>
-        Chess Round · In-person chess, online visibility. <span>Built for your club.</span>
+        <span><strong>AVA Tournament</strong> · Made for the games we play together.</span>
+        <Link href="/start">How it works ↗</Link>
       </footer>
     </>
   );
