@@ -69,10 +69,9 @@ export function wallBoards(snapshot: LiveSnapshot): LiveBoard[] {
   );
 }
 
+/** Fewer, wider columns keep full names readable from across the room. */
 function columnsFor(count: number) {
-  if (count <= 4) return 2;
-  if (count <= 9) return 3;
-  return 4;
+  return count <= 6 ? 2 : 3;
 }
 
 /** Large-screen view of the room: what is playing, who is next, who is leading. */
@@ -127,6 +126,7 @@ export function VenueBoard({
     event.matches.filter((m) => (m.pool ?? 1) === pool.number),
   ).slice(0, STANDINGS_ROWS);
 
+  const complete = snapshot.phase === "complete" && !cancelled;
   const totalRounds = snapshot.rounds.length;
   const clock =
     now === null
@@ -146,74 +146,101 @@ export function VenueBoard({
         <span className="venueClock">{clock}</span>
       </header>
 
-      <div className="venueMain">
-        <section className="venueWall" aria-label="Boards">
-          {cancelled ? (
-            <div className="venueMessage">
-              <h2>This event has been cancelled</h2>
-              <p>Please check with the organizer.</p>
-            </div>
-          ) : !wall.length ? (
-            <div className="venueMessage">
-              <h2>{headline.title}</h2>
+      <div className="venueMain" data-final={complete}>
+        {complete && (
+          <section className="venueFinal" aria-label="Final standings">
+            <div className="venueWallHead">
+              <h2>{pools.length > 1 ? `Final standings: ${pool.name}` : "Final standings"}</h2>
               <p>{headline.detail}</p>
             </div>
-          ) : (
-            <>
-              <div className="venueWallHead">
-                <h2>{headline.title}</h2>
-                <p>
-                  {headline.detail}
-                  {pageCount > 1 ? `. Page ${wallPage + 1} of ${pageCount}` : ""}
-                </p>
-              </div>
-              <div
-                className="venueTiles"
-                style={
-                  {
-                    "--cols": columnsFor(tiles.length),
-                    fontSize: tiles.length <= 4 ? "1.5em" : tiles.length <= 6 ? "1.2em" : "1em",
-                  } as React.CSSProperties
-                }
-              >
-                {tiles.map((board) => (
-                  <BoardTile
-                    key={board.match.id}
-                    board={board}
-                    now={now}
-                    poolName={poolName(board)}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-
-        <aside className="venueAside">
-          {playing && snapshot.upNext.length > 0 ? (
-            <section>
-              <h2>Up next: round {snapshot.nextRound}</h2>
-              <UpNextList boards={snapshot.upNext} limit={5} />
-              {snapshot.upNext.length > 5 && (
-                <p className="venueFootNote">and {snapshot.upNext.length - 5} more boards</p>
-              )}
-            </section>
-          ) : (
-            <section aria-hidden="true" />
-          )}
-          <section>
-            <h2>{pools.length > 1 ? `Standings: ${pool.name}` : "Standings"}</h2>
-            <ol className="venueStandings">
+            <ol className="finalTable">
               {rows.map((row) => (
-                <li key={row.player.id}>
-                  <span>{row.place}</span>
-                  <span>{row.player.name}</span>
-                  <strong>{row.points}</strong>
+                <li key={row.player.id} className="finalRow" data-first={row.place === 1}>
+                  <span className="finalPlace">{row.place}</span>
+                  <span className="finalName">{row.player.name}</span>
+                  <span className="finalRecord">
+                    {row.wins} won, {row.draws} drawn, {row.losses} lost
+                  </span>
+                  <strong className="finalPoints">{row.points}</strong>
                 </li>
               ))}
             </ol>
+            <p className="venueFootNote">
+              Tiebreaks are provisional until the organizer confirms them.
+            </p>
           </section>
-        </aside>
+        )}
+        {!complete && (
+          <section className="venueWall" aria-label="Boards">
+            {cancelled ? (
+              <div className="venueMessage">
+                <h2>This event has been cancelled</h2>
+                <p>Please check with the organizer.</p>
+              </div>
+            ) : !wall.length ? (
+              <div className="venueMessage">
+                <h2>{headline.title}</h2>
+                <p>{headline.detail}</p>
+              </div>
+            ) : (
+              <>
+                <div className="venueWallHead">
+                  <h2>{headline.title}</h2>
+                  <p>
+                    {headline.detail}
+                    {pageCount > 1 ? `. Page ${wallPage + 1} of ${pageCount}` : ""}
+                  </p>
+                </div>
+                <div
+                  className="venueTiles"
+                  style={
+                    {
+                      "--cols": columnsFor(tiles.length),
+                      fontSize: tiles.length <= 4 ? "1.5em" : tiles.length <= 6 ? "1.2em" : "1em",
+                    } as React.CSSProperties
+                  }
+                >
+                  {tiles.map((board) => (
+                    <BoardTile
+                      key={board.match.id}
+                      board={board}
+                      now={now}
+                      poolName={poolName(board)}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        {!complete && (
+          <aside className="venueAside">
+            {playing && snapshot.upNext.length > 0 ? (
+              <section>
+                <h2>Up next: round {snapshot.nextRound}</h2>
+                <UpNextList boards={snapshot.upNext} limit={5} />
+                {snapshot.upNext.length > 5 && (
+                  <p className="venueFootNote">and {snapshot.upNext.length - 5} more boards</p>
+                )}
+              </section>
+            ) : (
+              <section aria-hidden="true" />
+            )}
+            <section>
+              <h2>{pools.length > 1 ? `Standings: ${pool.name}` : "Standings"}</h2>
+              <ol className="venueStandings">
+                {rows.map((row) => (
+                  <li key={row.player.id}>
+                    <span>{row.place}</span>
+                    <span>{row.player.name}</span>
+                    <strong>{row.points}</strong>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </aside>
+        )}
       </div>
 
       <footer className="venueFoot">

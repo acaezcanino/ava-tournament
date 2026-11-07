@@ -423,6 +423,46 @@ describe("settings and publication on embedded Postgres", () => {
       }
     }
   });
+  it("undoes only the latest started round and never touches a saved result", async () => {
+    const e = await event(4);
+    await publish(e.id, e.players, e.settings);
+    await db.query("select start_round($1,1,'user_admin')", [e.id]);
+    const { rows: first } = await db.query<{ id: string }>(
+      "select id from matches where round_number=1 order by board_number",
+    );
+    await db.query("select finalize_match($1,'1-0',null,'user_admin')", [first[0].id]);
+    await db.query("select undo_round_start($1,1,'user_admin')", [e.id]);
+    const { rows } = await db.query<{ result: string | null; started_at: string | null }>(
+      "select result,started_at from matches where round_number=1 order by board_number",
+    );
+    expect(rows[0].result).toBe("1-0");
+    expect(rows[0].started_at).not.toBeNull();
+    expect(rows[1].result).toBeNull();
+    expect(rows[1].started_at).toBeNull();
+    const { rows: audit } = await db.query(
+      "select action,edited_by from event_audit where tournament_id=$1 and action='round_start_undone'",
+      [e.id],
+    );
+    expect(audit).toEqual([{ action: "round_start_undone", edited_by: "user_admin" }]);
+
+    await expect(db.query("select undo_round_start($1,1,'user_admin')", [e.id])).rejects.toThrow(
+      /no games in progress/,
+    );
+    await db.query("select start_round($1,1,'user_admin')", [e.id]);
+    await db.query("select start_round($1,2,'user_admin')", [e.id]);
+    await expect(db.query("select undo_round_start($1,1,'user_admin')", [e.id])).rejects.toThrow(
+      /later round/,
+    );
+    await db.query("select undo_round_start($1,2,'user_admin')", [e.id]);
+    await db.exec("set role anon;");
+    try {
+      await expect(db.query("select undo_round_start($1,1,'user_admin')", [e.id])).rejects.toThrow(
+        /permission denied/,
+      );
+    } finally {
+      await db.exec("reset role;");
+    }
+  });
   it("refuses the old prototype schema instead of changing it", async () => {
     await db.exec("create table sections (id int);");
     try {

@@ -344,8 +344,18 @@
     justify-content: flex-start;
   }
 
+  .boardActions > * {
+    width: 100%;
+  }
+
+  .quickResults {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .quickResults .button {
-    flex: 1 1 30%;
+    padding: 9px 4px;
+    white-space: nowrap;
   }
 
   .boardMore {

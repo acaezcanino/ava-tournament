@@ -392,6 +392,13 @@ function TournamentSection({
             onStartRound={(round) =>
               request(`/api/admin/tournaments/${initial.id}/rounds/${round}/start`)
             }
+            onUndoRound={(round) =>
+              request(
+                `/api/admin/tournaments/${initial.id}/rounds/${round}/start`,
+                undefined,
+                "DELETE",
+              )
+            }
             onRecord={(matchId, result, pgn) =>
               request(`/api/admin/matches/${matchId}/result`, { result, pgn })
             }

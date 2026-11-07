@@ -63,7 +63,7 @@ const eventSchema = z
         z.object({
           id: z.string(),
           at: z.iso.datetime(),
-          action: z.enum(["player_updated", "cancelled", "round_started"]),
+          action: z.enum(["player_updated", "cancelled", "round_started", "round_start_undone"]),
           description: z.string(),
           editor: z.string().optional(),
         }),
@@ -237,6 +237,29 @@ export function startPracticeRound(event: PracticeEvent, round: number): Practic
         at,
         action: "round_started",
         description: `Round ${round} started.`,
+      },
+    ],
+  };
+}
+
+/** Undo a mistaken round start. Only unfinished games change, and only the latest round can. */
+export function undoPracticeRoundStart(event: PracticeEvent, round: number): PracticeEvent {
+  if (event.cancelled) throw new Error("This event is cancelled; rounds cannot be changed.");
+  if (event.matches.some((m) => m.round > round && m.startedAt))
+    throw new Error("A later round has already started.");
+  const playing = (m: PracticeEvent["matches"][number]) =>
+    m.round === round && !m.result && Boolean(m.startedAt);
+  if (!event.matches.some(playing)) throw new Error(`Round ${round} has no games in progress.`);
+  return {
+    ...event,
+    matches: event.matches.map((m) => (playing(m) ? { ...m, startedAt: null } : m)),
+    activity: [
+      ...(event.activity ?? []),
+      {
+        id: crypto.randomUUID(),
+        at: new Date().toISOString(),
+        action: "round_start_undone",
+        description: `Start of round ${round} undone.`,
       },
     ],
   };

@@ -20,6 +20,7 @@ import {
   cancelPracticeEvent,
   practiceStatus,
   startPracticeRound,
+  undoPracticeRoundStart,
 } from "@/lib/practice-event";
 import { PracticeBackup } from "./PracticeBackup";
 import { ResultCorrection, AuditHistory } from "./ResultCorrection";
@@ -357,6 +358,15 @@ function DemoTournament({ state, save, setNotice }: TournamentProps) {
     }
   }
 
+  function undoRound(round: number) {
+    try {
+      save(undoPracticeRoundStart(state, round));
+      setNotice(`Start of round ${round} undone.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : `Round ${round} could not be undone.`);
+    }
+  }
+
   function recordResult(matchId: string, result: Exclude<Result, null>, pgn: string): boolean {
     try {
       validateResultPgn(result, pgn);
@@ -511,6 +521,7 @@ function DemoTournament({ state, save, setNotice }: TournamentProps) {
             matches={matches}
             settings={state.settings}
             onStartRound={startRound}
+            onUndoRound={undoRound}
             onRecord={recordResult}
             displayHref="/practice/display"
             draftScope={state.id}

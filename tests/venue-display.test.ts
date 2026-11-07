@@ -61,6 +61,14 @@ it("rotates through pages when there are more boards than fit", () => {
   expect(screen.getByText(/Page 2 of 2/)).toBeTruthy();
 });
 
+it("fills the screen with final standings and flags tiebreaks as provisional", () => {
+  const event = fixture(4);
+  show({ ...event, matches: event.matches.map((m) => ({ ...m, result: "1-0" as const })) });
+  expect(screen.getByRole("heading", { name: "Final standings" })).toBeTruthy();
+  expect(screen.getByText(/Tiebreaks are provisional/)).toBeTruthy();
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+});
+
 it("replaces the boards with a clear message when the event is cancelled", () => {
   show({ ...fixture(4, 1), status: "cancelled" });
   expect(screen.getByRole("heading", { name: "This event has been cancelled" })).toBeTruthy();

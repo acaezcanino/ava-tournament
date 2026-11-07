@@ -31,6 +31,7 @@ export type RoundControlProps = {
   settings?: EventSettings;
   busy?: boolean;
   onStartRound: (round: number) => void | Promise<unknown>;
+  onUndoRound?: (round: number) => void | Promise<unknown>;
   onRecord: (
     matchId: string,
     result: Exclude<Result, null>,
@@ -51,6 +52,7 @@ export function RoundControl({
   matches,
   busy = false,
   onStartRound,
+  onUndoRound,
   onRecord,
   displayHref,
   publicHref,
@@ -61,6 +63,7 @@ export function RoundControl({
   const [pending, setPending] = useState<{ id: string; result: QuickResult } | null>(null);
   const [more, setMore] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [confirmingUndo, setConfirmingUndo] = useState(false);
   const snap = liveSnapshot(players, matches);
   const disabled = busy || working;
   const totalRounds = Math.max(0, ...snap.rounds.map((r) => r.round));
@@ -71,6 +74,8 @@ export function RoundControl({
   const byes = snap.playing.length ? snap.currentByes : snap.upNextByes;
   const next = snap.nextRound;
   const stragglers = next === null ? [] : snap.playing.filter((b) => b.match.round < next);
+  // Only the latest round in play can be undone, so rounds always unwind in order.
+  const undoRound = snap.phase === "playing" ? snap.currentRound : null;
   const multiplePools = new Set(matches.map((m) => m.pool ?? 1)).size > 1;
   const multipleRounds = new Set(snap.playing.map((b) => b.match.round)).size > 1;
 
@@ -85,6 +90,13 @@ export function RoundControl({
 
   const start = () => {
     if (next !== null) void guarded(() => onStartRound(next));
+  };
+  const undo = () => {
+    if (undoRound === null || !onUndoRound) return;
+    void guarded(async () => {
+      await onUndoRound(undoRound);
+      setConfirmingUndo(false);
+    });
   };
   const savePending = () => {
     if (!pending) return;
@@ -150,6 +162,33 @@ export function RoundControl({
               )}
             </div>
           )}
+          {onUndoRound &&
+            undoRound !== null &&
+            (confirmingUndo ? (
+              <div className="quickConfirm" role="alert">
+                <p>{`Undo the start of round ${undoRound}? Unfinished boards go back to waiting. Saved results stay.`}</p>
+                <button type="button" className="button" disabled={disabled} onClick={undo}>
+                  Undo start
+                </button>
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={disabled}
+                  onClick={() => setConfirmingUndo(false)}
+                >
+                  Keep playing
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="smallButton"
+                disabled={disabled}
+                onClick={() => setConfirmingUndo(true)}
+              >
+                {`Undo start of round ${undoRound}`}
+              </button>
+            ))}
         </div>
       )}
 

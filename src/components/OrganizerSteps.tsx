@@ -81,7 +81,7 @@ export function OrganizerSteps({
       </ol>
       <div className="stepGuide">
         <p>{guidance[step]}</p>
-        {step !== 3 && (
+        {step < 3 && (
           <a className="button" href={`#organizer-${targets[step]}`}>
             {labels[step]}
           </a>
