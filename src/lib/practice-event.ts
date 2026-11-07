@@ -3,6 +3,7 @@ import { defaultEventSettings, eventSettingsSchema } from "./event-settings";
 import { generateEventSchedule } from "./event-schedule";
 import { validateResultPgn } from "./results";
 import type { Result } from "./tournament";
+import { participantDetailsSchema } from "./participants";
 
 export const finalResultSchema = z.enum([
   "1-0",
@@ -54,6 +55,20 @@ const eventSchema = z
     published: z.boolean(),
     settings: eventSettingsSchema,
     audit: z.array(auditSchema).max(50000).default([]),
+    cancelled: z.boolean().optional(),
+    cancelReason: z.string().min(5).max(500).optional(),
+    activity: z
+      .array(
+        z.object({
+          id: z.string(),
+          at: z.iso.datetime(),
+          action: z.enum(["player_updated", "cancelled"]),
+          description: z.string(),
+          editor: z.string().optional(),
+        }),
+      )
+      .max(50000)
+      .optional(),
   })
   .strict();
 export type PracticeEvent = z.infer<typeof eventSchema>;
@@ -61,6 +76,8 @@ export type PracticeEvent = z.infer<typeof eventSchema>;
 /** Strict validation is shared by local recovery and file imports; imports never call live APIs. */
 export function validatePracticeEvent(input: unknown): PracticeEvent {
   const event = eventSchema.parse(input);
+  if (event.cancelled && !event.cancelReason)
+    throw new Error("A cancelled event must include its cancellation reason.");
   if (new Set(event.players.map((p) => p.id)).size !== event.players.length)
     throw new Error("Duplicate player IDs in backup.");
   if (event.players.length > event.settings.capacity)
@@ -113,6 +130,7 @@ export function recordPracticeResult(
   pgn: string,
   reason = "Initial result",
 ): PracticeEvent {
+  if (event.cancelled) throw new Error("This event is cancelled; results are read-only.");
   if (!event.published) throw new Error("Publish the schedule first.");
   const match = event.matches.find((m) => m.id === matchId);
   if (!match) throw new Error("Match not found.");
@@ -139,6 +157,60 @@ export function recordPracticeResult(
         pgn: savedPgn,
         reason: trimmed,
         revision,
+      },
+    ],
+  };
+}
+
+export function practiceStatus(event: PracticeEvent) {
+  return event.cancelled
+    ? "cancelled"
+    : !event.published
+      ? "registration"
+      : event.matches.length > 0 && event.matches.every((m) => m.result)
+        ? "completed"
+        : "active";
+}
+export function editPracticePlayer(
+  event: PracticeEvent,
+  id: string,
+  input: unknown,
+): PracticeEvent {
+  if (event.published || event.cancelled) throw new Error("The roster is locked.");
+  const details = participantDetailsSchema.parse(input),
+    old = event.players.find((p) => p.id === id);
+  if (!old) throw new Error("Player not found.");
+  return {
+    ...event,
+    players: event.players.map((p) => (p.id === id ? { ...p, ...details } : p)),
+    activity: [
+      ...(event.activity ?? []),
+      {
+        id: crypto.randomUUID(),
+        at: new Date().toISOString(),
+        action: "player_updated",
+        description: `Updated ${old.name} (${old.rating ?? "unrated"}) to ${details.name} (${details.rating ?? "unrated"}).`,
+      },
+    ],
+  };
+}
+export function cancelPracticeEvent(event: PracticeEvent, reason: string): PracticeEvent {
+  if (!["registration", "active"].includes(practiceStatus(event)))
+    throw new Error("Only an open event can be cancelled.");
+  const text = reason.trim();
+  if (text.length < 5 || text.length > 500)
+    throw new Error("Explain cancellation in 5–500 characters.");
+  return {
+    ...event,
+    cancelled: true,
+    cancelReason: text,
+    activity: [
+      ...(event.activity ?? []),
+      {
+        id: crypto.randomUUID(),
+        at: new Date().toISOString(),
+        action: "cancelled",
+        description: text,
       },
     ],
   };

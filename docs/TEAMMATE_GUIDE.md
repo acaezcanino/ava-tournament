@@ -54,6 +54,17 @@ git push -u origin HEAD
 5. Open GitHub in the browser. Choose **Compare & pull request**. Explain the change in a sentence, attach a screenshot if applicable, and request your friend's review.
 6. Wait for approval and passing CI. The project owner will merge the PR into `main`.
 
+## Current safe assignment: test organizer recovery on mobile
+
+Start from the latest reviewed feature changes in your own `feat/*` branch, then open `/practice`. Use fictional names; no service keys are needed.
+
+1. Create a four-player event. Correct one name and seed rating before publishing.
+2. Publish the schedule, enter one result, then cancel with a reason. Check that the cancellation requires review, the result history stays visible and editing controls disappear.
+3. Use **Start another practice event**, confirm saving to history, then review and restore the earlier event. Its names, pairing IDs, result and cancellation should return.
+4. Repeat at a narrow mobile width. Report confusing wording, clipped buttons or horizontal scrolling. You may improve spacing, accessible labels and cancellation/history copy in the components, with tests and a PR. Leave scheduling, API routes, authentication and SQL to the owner for this task.
+
+Suggested Claude prompt: “Read CLAUDE.md and docs/TEAMMATE_GUIDE.md. Help me test the practice event lifecycle on mobile, one step at a time. Improve only layout or explanatory copy in ParticipantEditor, EventLifecycle and PracticeHistory. Preserve callbacks and data behavior; do not edit API, auth, SQL or scheduling. Run checks and prepare a PR on my own feature branch.”
+
 ## If you get stuck
 
 - `git clone` permission denied → accept invite, sign in with your own GitHub account.

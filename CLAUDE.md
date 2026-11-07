@@ -41,7 +41,7 @@ The more experienced developer owns environment variables, schema migration, bra
 
 ## Known MVP limitations / next work
 
-- No admin UI to archive/reopen tournaments, edit players, or support multiple simultaneous events in one dashboard. Audited result corrections are now implemented; migration and real-service verification are still required.
+- Organizers can edit event-scoped player names/seed ratings before publication, cancel an open event with an audited reason, and create the next event after completion/cancellation. Previous live records remain available by their public URL and in the database. Local practice has validated browser history and JSON backups. Reopening, mid-event withdrawals, and multiple simultaneous events are not supported. Migration and real-service verification remain required.
 - No production rate-limiting, spam prevention or real-time subscriptions; live public pages poll every 15 seconds while visible/online and offer manual refresh.
 - Rating is displayed only as an optional imported seed rating; there is no internal Elo engine.
 - Match PGN saves officially on result finalization. Per-match outcome/PGN drafts recover locally in the browser; shared/server autosave is not implemented.

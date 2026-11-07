@@ -14,6 +14,9 @@ New users start at `/start`, which separates spectator, player and organizer pat
 - Standings CSV, schedule CSV and PGN export. Participant strings that could become spreadsheet formulas are escaped. Print styles focus on schedules/standings and hide forms and controls.
 - Live public pages request fresh server data every 15 seconds while visible and online; there is also a manual refresh button. Fictional demos do not poll.
 - Loading/error fallbacks and separate pool completion summaries.
+- Player name/seed-rating corrections before publication. Live registration captures an event-scoped snapshot, so a later profile change or another event's correction cannot rewrite an older roster. Corrections appear in private event activity.
+- Cancellation with a reason and a review step. Existing pairings/results remain visible and read-only; new result entry and corrections are blocked in both UI and database functions. The public page announces cancellation without exposing the private reason.
+- Start the next event after completion/cancellation. Practice saves the old event to validated local history before clearing it, and refuses to proceed if history cannot be saved. You can review/restore previous practice events; download JSON for an independent backup. History is limited to 100 snapshots and browser storage capacity. Live events retain their records and public URL; the dashboard manages the latest event only.
 
 ## One local acceptance run
 
@@ -24,6 +27,7 @@ New users start at `/start`, which separates spectator, player and organizer pat
 5. Use the correction form: select a completed match, change the outcome, enter a reason, review, then confirm. Verify the old/new values in Result history and the changed standings.
 6. Download a JSON backup, export CSV/PGN, and try Print. Restore the JSON only after reviewing the file preview. Verify the event, pools and results; try Undo backup restore if replacing another practice event.
 7. Open the public preview from the organizer and select each pool. It should reflect the saved local event while remaining read-only.
+8. Start another practice event, confirm that the completed event is in local history, then review/restore it. On a separate unfinished event, edit a player's name/rating, cancel with a reason and confirm that the roster/results lock while exports and history remain available.
 
 Browser drafts are not included in JSON backups; backups contain saved settings, participants, schedules, results, PGN and result history. JSON export/import is limited to 5 MB. Larger events should export CSV/PGN and require an appropriate database backup strategy before real use. CSV/PGN exports are not a full database restore format. Clearing browser data removes local practice records and drafts unless separately exported.
 
@@ -35,9 +39,9 @@ These tests do not replace a real browser/mobile visual check, an actual Supabas
 
 ## Still requires the owner / connected services
 
-1. Inspect the existing Supabase schema and approve a compatible migration or a separate development database. The old prototype schema remains incompatible and is protected by a guard. The current schema also requires match revisions and correction-audit columns/functions.
+1. Inspect the existing Supabase schema and approve a compatible migration or a separate development database. The old prototype schema remains incompatible and is protected by a guard. The current schema also requires match revisions/correction history, participant snapshots, private event activity and cancellation functions. A partial unique index enforces one open event; review existing open events before migration. The migration does not automatically cancel or delete duplicates.
 2. Add the Clerk publishable/secret keys, Supabase server URL/key and admin Clerk user IDs in ignored `.env.local`. Do not paste private credentials into chat. Keep `ENABLE_LIVE_EVENTS=false` until schema review is complete, then enable it for staging verification.
 3. Test approved admin vs non-admin accounts, real registration, database persistence, audit visibility and server-side rejection of unauthorized changes. Confirm that public responses never contain private identity/audit fields.
-4. Review the diff and authorize commit/push/PR and a Vercel preview. Verify Ready, public routes and real event flows before approving production deployment.
+4. Review PR #4. Code updates are authorized on the feature branch; merging and production deployment still need approval. Vercel preview checks currently require the commit author's access to the Vercel project. Verify Ready, public routes and real event flows before approving production deployment.
 
 Before a public competition, also settle the official tiebreak policy, database backup/restore procedure, participant privacy, cancellation/withdrawal procedures and abuse/rate controls. In-progress drafts are local only; there is no shared move autosave, online chess opponent or synchronized chess clock.

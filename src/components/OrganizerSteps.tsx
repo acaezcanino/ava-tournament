@@ -17,12 +17,24 @@ export function OrganizerSteps({
   ready,
   published,
   remaining,
+  cancelled = false,
 }: {
   exists: boolean;
   ready: boolean;
   published: boolean;
   remaining: number;
+  cancelled?: boolean;
 }) {
+  if (cancelled)
+    return (
+      <section className="card noPrint">
+        <h2>Event closed</h2>
+        <p>
+          This event is cancelled. Review or export its preserved records, then start the next
+          event.
+        </p>
+      </section>
+    );
   const step = !exists ? 0 : !published ? (ready ? 2 : 1) : remaining > 0 ? 3 : 4;
   return (
     <section className="card noPrint" aria-label="Organizer progress">

@@ -15,10 +15,16 @@ import {
   recoverPracticeEvent,
   recordPracticeResult,
   type PracticeEvent,
+  editPracticePlayer,
+  cancelPracticeEvent,
+  practiceStatus,
 } from "@/lib/practice-event";
 import { PracticeBackup } from "./PracticeBackup";
 import { ResultCorrection, AuditHistory } from "./ResultCorrection";
 import { OrganizerSteps } from "./OrganizerSteps";
+import { ParticipantEditor } from "./ParticipantEditor";
+import { CancelEvent, EventActivity } from "./EventLifecycle";
+import { PracticeHistory } from "./PracticeHistory";
 
 /* ---------- Local-only state, persisted to localStorage when available ---------- */
 
@@ -129,6 +135,7 @@ export function DemoAdminDashboard() {
         ready={Boolean(state && !schedulePreview(state.players, state.settings).error)}
         published={state?.published ?? false}
         remaining={state?.matches.filter((m) => !m.result).length ?? 0}
+        cancelled={state?.cancelled ?? false}
       />
 
       {notice && (
@@ -218,6 +225,20 @@ export function DemoAdminDashboard() {
           setNotice("Practice backup restored. Official data was not changed.");
         }}
       />
+      <PracticeHistory
+        event={state}
+        onStartNew={() => {
+          save(null);
+          setPrevious(null);
+          setNotice("Previous event saved to local history. Set up your next practice event.");
+        }}
+        onRestore={(next) => {
+          setPrevious(state);
+          save(next);
+          setRestoreVersion((v) => v + 1);
+          setNotice("Archived practice event restored.");
+        }}
+      />
       <div className="card noPrint">
         <h3>Going live</h3>
         <p>
@@ -265,7 +286,7 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
   const sampleCount = Math.min(state.settings.capacity, Math.max(8, state.settings.poolCount * 2));
 
   function addPlayer(name: string, rating: number | null) {
-    if (published) return;
+    if (published || state.cancelled) return;
     if (players.length >= state.settings.capacity) {
       setNotice(
         `The event is full (${state.settings.capacity} players). Increase capacity in event settings first.`,
@@ -277,11 +298,12 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
   }
 
   function removePlayer(id: string) {
-    if (published) return;
+    if (published || state.cancelled) return;
     save({ ...state, players: players.filter((p) => p.id !== id) });
   }
 
   function generate() {
+    if (state.cancelled) return;
     try {
       save({
         ...state,
@@ -309,7 +331,7 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
 
   return (
     <>
-      {!published && (
+      {!published && !state.cancelled && (
         <EventSettingsForm
           initial={{ name: state.name, venue: state.venue, settings: state.settings }}
           players={players}
@@ -333,7 +355,12 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
               {state.venue ? `${state.venue} · ` : ""}
               {players.length}/{state.settings.capacity} registered · {state.settings.poolCount}{" "}
               pool(s) · {state.settings.minutes}+{state.settings.increment} ·{" "}
-              {published ? "pairings generated" : "registration open"} · practice
+              {state.cancelled
+                ? "cancelled"
+                : published
+                  ? "pairings generated"
+                  : "registration open"}{" "}
+              · practice
             </p>
           </div>
           <button type="button" className="button danger" onClick={reset}>
@@ -341,9 +368,11 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
           </button>
         </div>
 
-        {published ? (
+        {published || state.cancelled ? (
           <p className="muted">
-            Pairings generated. Players cannot be added or removed after the schedule is published.
+            {state.cancelled
+              ? "This event is closed. Its roster and records are preserved."
+              : "Pairings generated. Players cannot be added or removed after the schedule is published."}
           </p>
         ) : (
           <>
@@ -397,10 +426,33 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
           </>
         )}
 
-        <PlayerChips players={players} onRemove={published ? undefined : removePlayer} />
+        <PlayerChips
+          players={players}
+          onRemove={published || state.cancelled ? undefined : removePlayer}
+        />
       </div>
+      {!published && !state.cancelled && (
+        <ParticipantEditor
+          players={players}
+          onSave={(id, name, rating) => {
+            save(editPracticePlayer(state, id, { name, rating }));
+            setNotice("Player details updated for this practice event.");
+            return true;
+          }}
+        />
+      )}
+      <CancelEvent
+        status={practiceStatus(state)}
+        reason={state.cancelReason}
+        onCancel={(reason) => {
+          save(cancelPracticeEvent(state, reason));
+          setNotice("Practice event cancelled; its records were preserved.");
+          return true;
+        }}
+      />
+      <EventActivity rows={state.activity ?? []} />
 
-      {published && openMatches.length > 0 && (
+      {published && !state.cancelled && openMatches.length > 0 && (
         <div className="card">
           <h2>Enter match result</h2>
           <p>Enter the outcome of a physical game. Move notation is optional.</p>
@@ -414,7 +466,7 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
           />
         </div>
       )}
-      {published && (
+      {published && !state.cancelled && (
         <>
           <ResultCorrection
             players={players}
@@ -425,16 +477,16 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
               return true;
             }}
           />
-          <AuditHistory rows={state.audit} matches={matches} />
         </>
       )}
+      {published && <AuditHistory rows={state.audit} matches={matches} />}
 
-      {published && openMatches.length === 0 && (
+      {published && !state.cancelled && openMatches.length === 0 && (
         <div className="card">
           <h2>All games complete</h2>
           <p>
-            Every practice game has a result. Review the standings below, or reset the demo to start
-            over.
+            Every practice game has a result. Review the standings below, export a backup, then use
+            Start another practice event to keep this record in local history.
           </p>
         </div>
       )}
@@ -455,7 +507,7 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
                 name: state.name,
                 venue: state.venue,
                 startsAt: null,
-                status: "demo",
+                status: state.cancelled ? "cancelled" : "demo",
                 players,
                 matches,
                 settings: state.settings,

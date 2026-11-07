@@ -11,19 +11,24 @@ import { PoolOverview } from "./PoolOverview";
 import { ResultCorrection, AuditHistory, type AuditRow } from "./ResultCorrection";
 import { EventDownloads } from "./EventDownloads";
 import { OrganizerSteps } from "./OrganizerSteps";
+import { ParticipantEditor } from "./ParticipantEditor";
+import { CancelEvent, EventActivity, type ActivityRow } from "./EventLifecycle";
 import { defaultEventSettings, schedulePreview } from "@/lib/event-settings";
 
 /** Live organizer console. Every change goes through authenticated server routes. */
 export function AdminConsole({
   initial,
   audit = [],
+  activity = [],
 }: {
   initial: TournamentData | null;
   audit?: AuditRow[];
+  activity?: ActivityRow[];
 }) {
   const router = useRouter();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   async function request(url: string, payload?: unknown, method = "POST"): Promise<boolean> {
     setBusy(true);
@@ -37,6 +42,7 @@ export function AdminConsole({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
       setNotice(data.message || "Saved successfully.");
+      if (url === "/api/admin/tournaments") setCreating(false);
       router.refresh();
       return true;
     } catch (error) {
@@ -56,26 +62,42 @@ export function AdminConsole({
         results after every game.
       </p>
       <OrganizerSteps
-        exists={Boolean(initial)}
+        exists={Boolean(initial) && !creating}
         ready={Boolean(initial && !schedulePreview(initial.players, initial.settings).error)}
         published={Boolean(initial && initial.status !== "registration")}
         remaining={initial?.matches.filter((m) => !m.result).length ?? 0}
+        cancelled={!creating && initial?.status === "cancelled"}
       />
       {notice && (
         <div className="notice" role="status">
           {notice}
         </div>
       )}
-      {initial && <AuditHistory rows={audit} matches={initial.matches} />}
-      {initial && (
+      {initial && !creating && (
+        <>
+          <AuditHistory rows={audit} matches={initial.matches} />
+          <EventActivity rows={activity} />
+        </>
+      )}
+      {initial && !creating && (
         <section className="card noPrint">
           <h2>Export event</h2>
           <EventDownloads event={initial} />
         </section>
       )}
 
-      {initial ? (
-        <TournamentSection initial={initial} busy={busy} request={request} />
+      {initial && !creating && ["completed", "cancelled"].includes(initial.status) && (
+        <button className="button" onClick={() => setCreating(true)}>
+          Create next event
+        </button>
+      )}
+      {creating && (
+        <button className="button secondary" onClick={() => setCreating(false)}>
+          Back to previous event
+        </button>
+      )}
+      {initial && !creating ? (
+        <TournamentSection key={initial.id} initial={initial} busy={busy} request={request} />
       ) : (
         <CreateTournament busy={busy} request={request} />
       )}
@@ -83,9 +105,8 @@ export function AdminConsole({
       <div className="card">
         <h3>Organizer guidance</h3>
         <p>
-          Always use a feature branch and PR for code changes. Confirm participant identities and
-          results from the physical game sheets. Do not use browser mock data for official
-          standings.
+          Confirm participant names before publishing. Record results from the physical game sheets,
+          use a reason when correcting a result, and keep an event backup.
         </p>
       </div>
     </div>
@@ -117,6 +138,7 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
   const openMatches = initial.matches.filter((m) => !m.result);
   const registering = initial.status === "registration";
   const preview = schedulePreview(initial.players, initial.settings);
+  const cancelled = initial.status === "cancelled";
 
   async function addPlayer() {
     const parsed = newRating.trim() === "" ? null : Number(newRating);
@@ -180,6 +202,17 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
                 onChange={(e) => setNewPlayer(e.target.value)}
               />
             </label>
+            <label>
+              Seed rating (optional)
+              <input
+                type="number"
+                min={0}
+                max={4000}
+                step={1}
+                value={newRating}
+                onChange={(e) => setNewRating(e.target.value)}
+              />
+            </label>
             <div className="row">
               <button
                 type="button"
@@ -203,7 +236,9 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
           </>
         ) : (
           <p className="muted">
-            Pairings published. New players cannot be added during active play.
+            {cancelled
+              ? "This event is closed. Its roster and records are preserved."
+              : "Pairings published. New players cannot be added during active play."}
           </p>
         )}
 
@@ -211,8 +246,31 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
         {preview.error && registering && <p>{preview.error}</p>}
         {settingsDirty && registering && <p>Save event settings before publishing.</p>}
       </div>
+      {registering && (
+        <ParticipantEditor
+          players={initial.players}
+          busy={busy}
+          onSave={(playerId, name, rating) =>
+            request(
+              `/api/admin/tournaments/${initial.id}/players/${playerId}`,
+              { name, rating },
+              "PATCH",
+            )
+          }
+        />
+      )}
+      <CancelEvent
+        status={initial.status}
+        busy={busy}
+        onCancel={(reason) =>
+          request(`/api/admin/tournaments/${initial.id}/cancel`, {
+            reason,
+            expectedStatus: initial.status,
+          })
+        }
+      />
 
-      {openMatches.length > 0 && (
+      {!cancelled && openMatches.length > 0 && (
         <div className="card">
           <h2>Enter match result</h2>
           <p>Use the game sheet to enter results. Move notation is optional but recommended.</p>
@@ -228,7 +286,7 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
           />
         </div>
       )}
-      {!registering && (
+      {!registering && !cancelled && (
         <ResultCorrection
           players={initial.players}
           matches={initial.matches}
@@ -243,7 +301,7 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
         />
       )}
 
-      {initial.matches.length > 0 && openMatches.length === 0 && (
+      {!cancelled && initial.matches.length > 0 && openMatches.length === 0 && (
         <div className="card">
           <h2>All games complete</h2>
           <p>

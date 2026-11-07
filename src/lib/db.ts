@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Player, RoundMatch, Result } from "./tournament";
 import { demoPlayers, demoMatches } from "./demo";
 import { defaultEventSettings, eventSettingsSchema, type EventSettings } from "./event-settings";
+import { entryPlayer } from "./participants";
 
 // Env checks are plain boolean reads: importing this file never throws,
 // so the app runs in demo mode with no environment variables at all.
@@ -80,7 +81,7 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
   const [entriesRes, matchesRes] = await Promise.all([
     db
       .from("entries")
-      .select("created_at,player_id,players(id,name,rating)")
+      .select("created_at,player_id,player_snapshot,players(id,name,rating)")
       .eq("tournament_id", t.id)
       .order("created_at")
       .order("player_id"),
@@ -98,10 +99,9 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
 
   // PostgREST may type the joined relation as an object or an array.
   const players: Player[] = (entriesRes.data ?? [])
-    .map((entry: unknown) => {
-      const joined = (entry as { players: Player | Player[] | null }).players;
-      return Array.isArray(joined) ? joined[0] : joined;
-    })
+    .map((entry: unknown) =>
+      entryPlayer(entry as { players: Player | Player[] | null; player_snapshot: unknown }),
+    )
     .filter((p): p is Player => Boolean(p))
     .map((p) => ({ id: p.id, name: p.name, rating: p.rating ?? null }));
 
@@ -128,6 +128,24 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
     demo: false,
     settings: eventSettingsSchema.parse({ ...t.settings, capacity: t.capacity }),
   };
+}
+
+/** Private event activity is loaded only after the admin gate. */
+export async function loadAdminActivity(tournamentId: string) {
+  const { data, error } = await getDb()
+    .from("event_audit")
+    .select("id,action,description,edited_by,created_at")
+    .eq("tournament_id", tournamentId)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    at: row.created_at,
+    action: row.action,
+    description: row.description,
+    editor: row.edited_by,
+  }));
 }
 
 /** Only call after the administrator gate; these records are never public props. */

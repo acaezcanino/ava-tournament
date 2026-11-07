@@ -1,5 +1,5 @@
 import { getAdminId } from "@/lib/permissions";
-import { liveConfigured, loadTournament, loadAdminAudit } from "@/lib/db";
+import { liveConfigured, loadTournament, loadAdminAudit, loadAdminActivity } from "@/lib/db";
 import { AdminConsole } from "@/components/AdminConsole";
 import { DemoAdminDashboard } from "@/components/DemoAdminDashboard";
 import { OrganizerAccess } from "@/components/OrganizerAccess";
@@ -17,5 +17,6 @@ export default async function AdminPage() {
 
   const tournament = await loadTournament();
   const audit = tournament ? await loadAdminAudit(tournament.id) : [];
-  return <AdminConsole initial={tournament} audit={audit} />;
+  const activity = tournament ? await loadAdminActivity(tournament.id) : [];
+  return <AdminConsole initial={tournament} audit={audit} activity={activity} />;
 }

@@ -95,9 +95,10 @@ export function TournamentView({
   const [selectedPlayer, setSelectedPlayer] = useState(players[0]?.id || "");
   // Practice results for the illustrative demo only; never applied to live data.
   const [practice, setPractice] = useState<Record<string, Result>>({});
+  const cancelled = initial.status === "cancelled";
 
   const matches = (
-    initial.demo && practiceResults
+    initial.demo && practiceResults && !cancelled
       ? initial.matches.map((m) => (m.id in practice ? { ...m, result: practice[m.id] } : m))
       : initial.matches
   ).filter((m) => (m.pool ?? 1) === pool.number);
@@ -109,13 +110,19 @@ export function TournamentView({
 
   const current = players.find((p) => p.id === selectedPlayer) ?? players[0];
   const currentId = current?.id ?? "";
-  const next = current ? nextOpponent(current.id, matches, players) : null;
+  const next = current && !cancelled ? nextOpponent(current.id, matches, players) : null;
   const byeRounds = current
     ? rounds.filter((r) => byesForRound(players, matches, r).some((p) => p.id === current.id))
     : [];
 
   return (
     <section className="event" id="event">
+      {cancelled && (
+        <div className="notice" role="alert">
+          <strong>This event has been cancelled.</strong> Previously recorded results remain
+          visible. Do not attend an upcoming pairing without confirmation from the organizer.
+        </div>
+      )}
       <div className="notice">
         <strong>
           {initial.settings.minutes}+{initial.settings.increment} time control ·{" "}
@@ -192,7 +199,7 @@ export function TournamentView({
           </button>
         </div>
       )}
-      {allComplete && (
+      {!cancelled && allComplete && (
         <div className="notice">
           <strong>Pool complete.</strong> Final leading player
           {rows.filter((row) => row.place === 1).length === 1 ? "" : "s"}:{" "}
@@ -234,7 +241,13 @@ export function TournamentView({
             </div>
           ) : (
             <div className="nextMatch">
-              <strong>{allComplete ? "Tournament complete" : "No scheduled match"}</strong>
+              <strong>
+                {cancelled
+                  ? "Event cancelled"
+                  : allComplete
+                    ? "Tournament complete"
+                    : "No scheduled match"}
+              </strong>
             </div>
           )}
           {byeRounds.length > 0 && (
@@ -280,7 +293,7 @@ export function TournamentView({
                 players={players}
                 matches={matches}
                 renderActions={
-                  initial.demo && practiceResults
+                  initial.demo && practiceResults && !cancelled
                     ? (m) => (
                         <select
                           className="resultSelect"

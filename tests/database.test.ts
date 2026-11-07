@@ -79,6 +79,170 @@ async function publish(
 }
 
 describe("settings and publication on embedded Postgres", () => {
+  it("reapplies compatible schema upgrades without replacing edited snapshots or history", async () => {
+    const e = await event(2);
+    await db.query("select update_event_player($1,$2,'Historical Correction',null,'user_admin')", [
+      e.id,
+      e.players[0].id,
+    ]);
+    await db.exec(schema);
+    expect(
+      (
+        await db.query(
+          "select player_snapshot from entries where tournament_id=$1 and player_id=$2",
+          [e.id, e.players[0].id],
+        )
+      ).rows,
+    ).toEqual([{ player_snapshot: { name: "Historical Correction", rating: null } }]);
+    expect((await db.query("select count(*)::int total from event_audit")).rows).toEqual([
+      { total: 1 },
+    ]);
+  });
+  it("snapshots registered names and edits only the current event", async () => {
+    const e = await event(0);
+    const {
+      rows: [player],
+    } = await db.query<{ id: string }>(
+      "insert into players(name,rating,clerk_user_id) values ('Original Name',1400,'user_player') returning id",
+    );
+    await db.query("select register_existing_player($1,$2)", [e.id, player.id]);
+    await db.query("select cancel_tournament($1,'Venue closed','user_admin','registration')", [
+      e.id,
+    ]);
+    const next = await event(0);
+    await db.query("select register_existing_player($1,$2)", [next.id, player.id]);
+    await db.query("select update_event_player($1,$2,'Corrected Name',1500,'user_admin')", [
+      next.id,
+      player.id,
+    ]);
+    // Re-registration must not overwrite the organizer's correction.
+    await db.query("select register_existing_player($1,$2)", [next.id, player.id]);
+    expect(
+      (await db.query("select player_snapshot from entries where tournament_id=$1", [e.id])).rows,
+    ).toEqual([{ player_snapshot: { name: "Original Name", rating: 1400 } }]);
+    expect(
+      (await db.query("select player_snapshot from entries where tournament_id=$1", [next.id]))
+        .rows,
+    ).toEqual([{ player_snapshot: { name: "Corrected Name", rating: 1500 } }]);
+    expect(
+      (await db.query("select name,rating from players where id=$1", [player.id])).rows,
+    ).toEqual([{ name: "Original Name", rating: 1400 }]);
+    expect(
+      (
+        await db.query(
+          "select edited_by,details->'old' as old,details->'new' as new from event_audit where action='player_updated'",
+        )
+      ).rows,
+    ).toEqual([
+      {
+        edited_by: "user_admin",
+        old: { name: "Original Name", rating: 1400 },
+        new: { name: "Corrected Name", rating: 1500 },
+      },
+    ]);
+  });
+  it("locks participant edits after publication and validates scoped changes", async () => {
+    const e = await event(4),
+      player = e.players[0];
+    await expect(
+      db.query("select update_event_player($1,$2,'New Name',4001,'user_admin')", [e.id, player.id]),
+    ).rejects.toThrow(/Invalid player/);
+    await expect(
+      db.query("select update_event_player($1,gen_random_uuid(),'New Name',null,'user_admin')", [
+        e.id,
+      ]),
+    ).rejects.toThrow(/not registered/);
+    await publish(e.id, e.players, e.settings);
+    await expect(
+      db.query("select update_event_player($1,$2,'New Name',null,'user_admin')", [e.id, player.id]),
+    ).rejects.toThrow(/locked/);
+    expect((await db.query("select count(*)::int total from event_audit")).rows).toEqual([
+      { total: 0 },
+    ]);
+  });
+  it("cancels under the event lock and preserves partially completed results", async () => {
+    const e = await event(4);
+    await publish(e.id, e.players, e.settings);
+    const { rows: matches } = await db.query<{ id: string }>(
+      "select id from matches order by round_number,board_number",
+    );
+    await db.query("select finalize_match($1,'1-0',null,'user_admin')", [matches[0].id]);
+    const before = (await db.query("select * from matches order by id")).rows;
+    await expect(
+      db.query("select cancel_tournament($1,'Venue closed','user_admin','registration')", [e.id]),
+    ).rejects.toThrow(/state changed/);
+    await expect(
+      db.query("select cancel_tournament($1,'x','user_admin','active')", [e.id]),
+    ).rejects.toThrow(/5-500/);
+    await db.query("select cancel_tournament($1,'Venue closed','user_admin','active')", [e.id]);
+    expect((await db.query("select * from matches order by id")).rows).toEqual(before);
+    expect((await db.query("select status,cancel_reason from tournaments")).rows).toEqual([
+      { status: "cancelled", cancel_reason: "Venue closed" },
+    ]);
+    expect((await db.query("select action,edited_by,details from event_audit")).rows).toEqual([
+      {
+        action: "cancelled",
+        edited_by: "user_admin",
+        details: { previous_status: "active", reason: "Venue closed" },
+      },
+    ]);
+    await expect(
+      db.query("select finalize_match($1,'0-1',null,'user_admin')", [matches[1].id]),
+    ).rejects.toThrow(/not active/);
+    await expect(
+      db.query("select correct_match($1,'0-1',null,'New score sheet','user_admin',1)", [
+        matches[0].id,
+      ]),
+    ).rejects.toThrow(/cannot be edited/);
+    await expect(update(e.id, e.settings)).rejects.toThrow(/locked/);
+    await expect(
+      db.query("select update_event_player($1,$2,'New Name',null,'user_admin')", [
+        e.id,
+        e.players[0].id,
+      ]),
+    ).rejects.toThrow(/locked/);
+    await event(2); // The closed event remains present when the next one opens.
+    expect((await db.query("select count(*)::int total from tournaments")).rows).toEqual([
+      { total: 2 },
+    ]);
+  });
+  it("allows only one open event and cannot cancel a completed event", async () => {
+    const e = await event(2);
+    await expect(
+      db.query("insert into tournaments(name) values ('Second open event')"),
+    ).rejects.toThrow(/tournaments_one_open_event/);
+    await publish(e.id, e.players, e.settings);
+    const {
+      rows: [match],
+    } = await db.query<{ id: string }>("select id from matches");
+    await db.query("select finalize_match($1,'1/2-1/2',null,'user_admin')", [match.id]);
+    await expect(
+      db.query("select cancel_tournament($1,'Venue closed','user_admin','active')", [e.id]),
+    ).rejects.toThrow(/Only an open/);
+    await event(2);
+  });
+  it("denies direct client access to activity and the new lifecycle functions", async () => {
+    const e = await event(2);
+    for (const role of ["anon", "authenticated"]) {
+      await db.exec(`set role ${role};`);
+      try {
+        await expect(db.query("select * from event_audit")).rejects.toThrow(/permission denied/);
+        await expect(
+          db.query("select cancel_tournament($1,'Venue closed','user_admin','registration')", [
+            e.id,
+          ]),
+        ).rejects.toThrow(/permission denied/);
+        await expect(
+          db.query("select update_event_player($1,$2,'New Name',null,'user_admin')", [
+            e.id,
+            e.players[0].id,
+          ]),
+        ).rejects.toThrow(/permission denied/);
+      } finally {
+        await db.exec("reset role;");
+      }
+    }
+  });
   it("corrects a completed result with audit history and rejects stale revisions", async () => {
     const e = await event(2);
     await publish(e.id, e.players, e.settings);

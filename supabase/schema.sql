@@ -94,6 +94,61 @@ create table if not exists public.matches (
 -- The old-prototype guard above must pass before these statements run.
 alter table public.tournaments add column if not exists settings jsonb not null default '{}';
 alter table public.matches add column if not exists pool_number int not null default 1 check (pool_number between 1 and 64);
+alter table public.entries add column if not exists player_snapshot jsonb not null default '{}';
+update public.entries e set player_snapshot=jsonb_build_object('name',p.name,'rating',p.rating)
+  from public.players p where e.player_id=p.id and e.player_snapshot='{}'::jsonb;
+alter table public.tournaments add column if not exists cancel_reason text;
+-- One open event at a time, including simultaneous create requests.
+create unique index if not exists tournaments_one_open_event on public.tournaments ((1)) where status in ('registration','active');
+
+create table if not exists public.event_audit (
+  id uuid primary key default gen_random_uuid(),
+  tournament_id uuid not null references public.tournaments(id) on delete cascade,
+  action text not null check(action in ('player_updated','cancelled')),
+  description text not null,
+  details jsonb not null default '{}',
+  edited_by text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.event_audit enable row level security;
+revoke all on public.event_audit from public,anon,authenticated;
+create index if not exists event_audit_tournament_idx on public.event_audit(tournament_id,created_at);
+
+create or replace function public.update_event_player(p_tournament uuid,p_player uuid,p_name text,p_rating int,p_editor text)
+returns void language plpgsql security definer set search_path='' as $$
+declare current_status text; previous jsonb;
+begin
+  select status into current_status from public.tournaments where id=p_tournament for update;
+  if not found then raise exception 'Tournament not found' using errcode='AV404'; end if;
+  if current_status<>'registration' then raise exception 'The roster is locked after publication or cancellation' using errcode='AV409'; end if;
+  if p_name is null or length(trim(p_name)) not between 2 and 100 or (p_rating is not null and p_rating not between 0 and 4000) then raise exception 'Invalid player name or rating'; end if;
+  if p_editor is null or length(p_editor)<3 then raise exception 'Invalid admin'; end if;
+  select player_snapshot into previous from public.entries where tournament_id=p_tournament and player_id=p_player for update;
+  if not found then raise exception 'Player is not registered in this event' using errcode='AV404'; end if;
+  update public.entries set player_snapshot=jsonb_build_object('name',trim(p_name),'rating',p_rating) where tournament_id=p_tournament and player_id=p_player;
+  insert into public.event_audit(tournament_id,action,description,details,edited_by)
+    values(p_tournament,'player_updated',format('Updated participant %s to %s.',previous->>'name',trim(p_name)),jsonb_build_object('player_id',p_player,'old',previous,'new',jsonb_build_object('name',trim(p_name),'rating',p_rating)),p_editor);
+end;
+$$;
+create or replace function public.cancel_tournament(p_tournament uuid,p_reason text,p_editor text,p_expected_status text)
+returns void language plpgsql security definer set search_path='' as $$
+declare current_status text;
+begin
+  select status into current_status from public.tournaments where id=p_tournament for update;
+  if not found then raise exception 'Tournament not found' using errcode='AV404'; end if;
+  if current_status not in ('registration','active') then raise exception 'Only an open event can be cancelled' using errcode='AV409'; end if;
+  if current_status is distinct from p_expected_status then raise exception 'Event state changed. Refresh and review the cancellation again' using errcode='AV409'; end if;
+  if p_reason is null or length(trim(p_reason)) not between 5 and 500 then raise exception 'Explain cancellation in 5-500 characters'; end if;
+  if p_editor is null or length(p_editor)<3 then raise exception 'Invalid admin'; end if;
+  update public.tournaments set status='cancelled',cancel_reason=trim(p_reason) where id=p_tournament;
+  insert into public.event_audit(tournament_id,action,description,details,edited_by)
+    values(p_tournament,'cancelled','Event cancelled: '||trim(p_reason),jsonb_build_object('previous_status',current_status,'reason',trim(p_reason)),p_editor);
+end;
+$$;
+revoke all on function public.update_event_player(uuid,uuid,text,int,text) from public,anon,authenticated;
+revoke all on function public.cancel_tournament(uuid,text,text,text) from public,anon,authenticated;
+grant execute on function public.update_event_player(uuid,uuid,text,int,text) to service_role;
+grant execute on function public.cancel_tournament(uuid,text,text,text) to service_role;
 
 -- Settings and roster changes take the same event lock as schedule publication.
 create or replace function public.update_tournament_settings(p_tournament uuid, p_name text, p_venue text, p_settings jsonb)
@@ -197,7 +252,8 @@ begin
   if participants >= max_players then
     raise exception 'Tournament is full' using errcode = 'AV409';
   end if;
-  insert into public.entries (tournament_id, player_id) values (p_tournament, p_player);
+  insert into public.entries (tournament_id, player_id,player_snapshot)
+    select p_tournament,p_player,jsonb_build_object('name',name,'rating',rating) from public.players where id=p_player;
 end;
 $$;
 

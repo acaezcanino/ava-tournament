@@ -1,5 +1,19 @@
 # Progress — chess round-robin integration
 
+## Current update: organizer event lifecycle
+
+Branch: `feat/codex-main-local-verification`, updating draft PR #4. Main remains at `85c7cb3`. No remote SQL, main merge or production deployment was performed.
+
+Added pre-publication participant name/seed-rating editing with event-scoped snapshots and private activity; cancellation with reason/review and preserved read-only records; and next-event creation after completion/cancellation. Practice events can be saved to validated local history and restored after review. History saves before clearing/replacing the active event and refuses to continue on quota errors or corrupt history. History is browser-local, capped at 100 snapshots and storage capacity; export JSON separately.
+
+Checks passed: `npm run check` (typecheck, lint, 209 tests and production build), `npm run format:check`, `git diff --check`, and a credential-pattern scan. The new tests cover immutability, historical snapshots, schema reapplication, scoped edits, cancellation locks, denied client roles, API authorization, stale cancellation, history failure/recovery and the organizer screens. Optimized localhost smoke checks returned 200 for `/`, `/start`, `/practice`, `/admin` and `/api/tournaments/demo`; both new live mutation endpoints correctly returned 503 without keys. No private identity/activity fields appeared in the demo public response.
+
+Live activation still needs an approved compatible database upgrade, private Clerk/Supabase configuration and real-service verification. The schema adds snapshots, cancellation metadata, private activity, lifecycle RPCs and an index enforcing one open event. Review existing duplicates before migration. Vercel preview checks remain blocked by the commit author's project access; a successful build/push does not establish deployment readiness. Real mobile/browser visual QA and multi-connection concurrency remain unverified.
+
+Next for the friend: follow the lifecycle test in `docs/TEAMMATE_GUIDE.md`, report confusing labels, and improve mobile spacing in a separate branch. Do not change scheduler, auth, API or SQL files concurrently. Next for the owner: review schema compatibility before adding keys through ignored local configuration.
+
+The sections below are earlier snapshots; their test counts and uncommitted/unpushed statements are historical.
+
 ## Review branch: onboarding and release preparation
 
 The owner authorized committing and pushing `feat/codex-main-local-verification`. This branch includes dynamic multi-pool configuration, draft recovery, audited corrections, exports/backups and simplified onboarding. The newer upstream Vercel framework and Supabase temporary-file ignore changes are preserved when preparing this branch. Production `main`, remote SQL and production deployment remain outside this push.

@@ -32,10 +32,7 @@ export async function POST(req: Request) {
       .limit(1);
     if (lookupError) return dbError(lookupError);
     if (open?.length) {
-      return fail(
-        409,
-        "Complete or archive the current event before creating another in this starter.",
-      );
+      return fail(409, "Complete or cancel the current event before creating another.");
     }
 
     const { data: created, error } = await db

@@ -27,7 +27,7 @@ This guide takes you from "demo only" to a live tournament site. Do one step at 
      2. If yes, export each table first: Table Editor, open the table, then **Export** to CSV. You can also check **Database, Backups**.
      3. When you are sure, open **SQL Editor, New query**, paste the whole contents of `supabase/reset_old_prototype.sql`, and click **Run**. It permanently deletes the old tables, policies and functions (`is_admin`, `set_player_pin`, `member_login`). There is no undo.
 5. Open **SQL Editor, New query**, paste the whole contents of `supabase/schema.sql`, and click **Run**. You should see "Success". It is safe to run again later.
-6. Check it worked: open **Table Editor**. You should see `tournaments`, `players`, `entries`, `matches`, `result_audit`, each marked with RLS enabled.
+6. Check it worked: open **Table Editor**. You should see `tournaments`, `players`, `entries`, `matches`, `result_audit`, `event_audit`, each marked with RLS enabled.
 7. Get your keys: **Project Settings, API** (or "API Keys" in newer dashboards).
    - **Project URL** (looks like `https://abcd1234.supabase.co`) is your `SUPABASE_URL`.
    - The **service_role** key (labelled "secret" in newer dashboards) is your `SUPABASE_SERVICE_ROLE_KEY`.
@@ -58,6 +58,8 @@ This guide takes you from "demo only" to a live tournament site. Do one step at 
 Use Node 24 (`node --version` starts with `v24`). This branch uses an explicit `ENABLE_LIVE_EVENTS` switch: keep it `false` while checking the demo; after reviewing/applying the compatible schema and adding credentials, set it to `true` for staging verification. Vercel also needs this setting and Node 24. Adding keys alone does not enable database operations.
 
 Dynamic pool settings require the current schema functions and the `tournaments.settings` / `matches.pool_number` columns. Read [EVENT_CONFIGURATION.md](EVENT_CONFIGURATION.md) before upgrading an existing database. No database reset or migration is automatic.
+
+Participant editing and event cancellation also require `entries.player_snapshot`, `tournaments.cancel_reason`, `event_audit`, `update_event_player` and `cancel_tournament` from the current schema. Existing entry snapshots are populated from player profiles only when empty; existing corrections are preserved on reapplication. Review older rosters before upgrading because past profile changes cannot be reconstructed automatically. The `tournaments_one_open_event` index allows only one registration/active event; inspect and resolve any preexisting duplicate open events with the owner before applying it. Do not delete or cancel historical events automatically to make a migration pass.
 
 1. In the project folder, copy `.env.example` to a new file named `.env.local`.
 2. Fill in the service values and the live-events switch:
@@ -100,8 +102,10 @@ Go through these on the deployed site.
 - [ ] Signed out, you cannot open `/admin` and visiting it does not show the console.
 - [ ] Signed in as an admin, `/admin` opens. Signed in as a non-admin, it does not.
 - [ ] Create a tournament in `/admin`. Add at least 4 players (optionally with a rating). Removing a player works while registration is open.
+- [ ] Edit one enrolled name/rating before publication; verify the event snapshot and private activity. Older event rosters must remain unchanged.
 - [ ] Press **Generate all pairings**. 8 players give 28 games over 7 rounds; 7 players give 21 games with one bye per round. Players can no longer be removed.
 - [ ] Enter a result (with or without PGN). Standings update; entering the same match again is refused.
+- [ ] On a separate staging event, review/confirm cancellation with a reason. Check the public cancellation notice, preserved results, private activity, and rejection of new/corrected results. Create the next event and verify that the previous `/t/<id>` still works.
 - [ ] A signed-out visitor can open `/t/<tournament-id>` and `/api/tournaments/<tournament-id>` (public read, no secrets), but cannot post results (the API returns 403).
 - [ ] In Supabase Table Editor, `result_audit` has a row for each result with the admin's user ID.
 - [ ] `.env.local` is not in git, and the service_role key is not in the repository or browser bundle.
