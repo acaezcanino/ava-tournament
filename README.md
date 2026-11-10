@@ -1,8 +1,8 @@
-# AVA Tournament ♞
+# AVA.uprb ♞
 
 A web app for running **in-person, single round-robin chess tournaments**: player registration,
-fixed round-robin pairings, manual result entry by organizers, live standings, and optional move
-(PGN) recording.
+fixed round-robin pairings, manual result entry by organizers, live standings, a venue display for
+the playing hall (`/display`), and optional move (PGN) recording.
 
 Built with **Next.js 16 + TypeScript**, with **Clerk** (sign-in) and **Supabase** (database) as
 optional services. Without them the app runs in **demo mode**: everything works in your browser,

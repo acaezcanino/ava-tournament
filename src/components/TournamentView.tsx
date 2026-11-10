@@ -8,7 +8,7 @@ import { standings, nextOpponent, type Result } from "@/lib/tournament";
 import { RoundList } from "./RoundList";
 import { StandingsTable, byesForRound, roundNumbers } from "./shared";
 
-type Tab = "pairings" | "standings" | "players";
+export type Tab = "pairings" | "standings" | "players";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "pairings", label: "Pairings" },
@@ -70,11 +70,15 @@ function RegisteredJoin({ id }: { id: string }) {
 
 /* ---------- Main view ---------- */
 
-type Props = { initial: TournamentData; registrationEnabled?: boolean };
+type Props = { initial: TournamentData; initialTab?: Tab; registrationEnabled?: boolean };
 
-export function TournamentView({ initial, registrationEnabled = false }: Props) {
+export function TournamentView({
+  initial,
+  initialTab = "pairings",
+  registrationEnabled = false,
+}: Props) {
   const { players } = initial;
-  const [tab, setTab] = useState<Tab>("pairings");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [selectedPlayer, setSelectedPlayer] = useState(players[0]?.id || "");
   // Practice results for the illustrative demo only; never applied to live data.
   const [practice, setPractice] = useState<Record<string, Result>>({});
@@ -104,8 +108,8 @@ export function TournamentView({ initial, registrationEnabled = false }: Props) 
         <div>
           <div className="eyebrow">
             {initial.demo
-              ? "ILLUSTRATIVE DATA · NOT A LIVE EVENT"
-              : `TOURNAMENT · ${initial.status.toUpperCase()}`}
+              ? "Illustrative data · Not a live event"
+              : `Tournament · ${initial.status}`}
           </div>
           <h2>{initial.name}</h2>
           <p>
@@ -132,7 +136,7 @@ export function TournamentView({ initial, registrationEnabled = false }: Props) 
       </div>
 
       {initial.demo ? (
-        <div className="notice">
+        <div className="demoBanner">
           <strong>Preview only:</strong> Practice with results below. Changes stay in this browser
           session and are not saved to the database.
         </div>
@@ -164,7 +168,7 @@ export function TournamentView({ initial, registrationEnabled = false }: Props) 
           {next ? (
             <div className="nextMatch">
               <small>
-                ROUND {next.match.round} · BOARD {next.match.board}
+                Round {next.match.round} · Board {next.match.board}
               </small>
               <strong>
                 {current?.name} <em>vs</em> {next.opponent.name}

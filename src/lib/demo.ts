@@ -1,4 +1,4 @@
-import { generateRoundRobin, type Player } from "./tournament";
+import { generateRoundRobin, type Player, type Result, type RoundMatch } from "./tournament";
 
 /** Preview-only sample data. It must always be presented as a preview, never as a live event. */
 export const demoPlayers: Player[] = [
@@ -13,3 +13,12 @@ export const demoPlayers: Player[] = [
 ];
 
 export const demoMatches = generateRoundRobin(demoPlayers);
+
+const SAMPLE_RESULTS: Result[] = ["1-0", "1/2-1/2", "0-1", "1-0"];
+
+/** The demo schedule partway through round 3, for the labelled venue display preview. */
+export const demoHallMatches: RoundMatch[] = demoMatches.map((m, index) =>
+  m.round <= 2 || (m.round === 3 && m.board === 3)
+    ? { ...m, result: SAMPLE_RESULTS[index % SAMPLE_RESULTS.length] }
+    : m,
+);

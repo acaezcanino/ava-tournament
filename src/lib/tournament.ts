@@ -200,6 +200,14 @@ export function standings(players: Player[], matches: RoundMatch[]): StandingsRo
   return sorted;
 }
 
+/** The earliest round that still has an unfinished match, or null if there is none. */
+export function currentRound(matches: RoundMatch[]): number | null {
+  return matches.reduce<number | null>(
+    (earliest, m) => (!m.result && (earliest === null || m.round < earliest) ? m.round : earliest),
+    null,
+  );
+}
+
 /** The player's earliest unfinished match and their opponent, or null if none remain. */
 export function nextOpponent(
   playerId: string,
