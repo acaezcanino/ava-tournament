@@ -30,7 +30,7 @@ export default function HomePage() {
           </div>
           <p>The platform for in-person chess matchmaking.</p>
           <div className="heroActions">
-            <Link className="button heroPrimary" href="/admin">
+            <Link className="button heroPrimary" href="/create">
               Start a tournament
             </Link>
             <Link className="heroLink" href="/display">

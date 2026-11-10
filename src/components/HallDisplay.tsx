@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { TournamentData } from "@/lib/db";
+import { BoardPointsEntry, OrganizerBar, PlayerMenu } from "./HallOrganizer";
 import {
   currentRound,
+  nextSwissRound,
   plannedRounds,
   pointsByRound,
   standings,
@@ -38,6 +40,14 @@ function boardScores(result: Exclude<Result, null>): [Score, Score] {
   if (result === "0-1" || result === "forfeit-black") return [loss, win];
   return [draw, draw];
 }
+
+const OUTCOME: Record<Exclude<Result, null>, string> = {
+  "1-0": "White wins",
+  "0-1": "Black wins",
+  "1/2-1/2": "Draw",
+  "forfeit-white": "White wins by forfeit",
+  "forfeit-black": "Black wins by forfeit",
+};
 
 const pts = (points: number) => `${points.toFixed(1)} pts`;
 
@@ -86,26 +96,65 @@ function RoundCard({
   );
 }
 
+function Pawn({ side }: { side: "white" | "black" }) {
+  return (
+    <svg
+      className={`pawn ${side}`}
+      viewBox="0 0 24 24"
+      role="img"
+      aria-label={side === "white" ? "White pieces" : "Black pieces"}
+    >
+      <path d="M12 2.5a3.6 3.6 0 0 0-2.3 6.4C8.6 9.7 8.3 10.5 8.3 11h7.4c0-.5-.3-1.3-1.4-2.1A3.6 3.6 0 0 0 12 2.5Z" />
+      <path d="M9.8 11.5c0 3-1.3 5-3 6.5h10.4c-1.7-1.5-3-3.5-3-6.5Z" />
+      <rect x="5.5" y="18.5" width="13" height="3" rx="1" />
+    </svg>
+  );
+}
+
+function PlayerIdentity({
+  player,
+  side,
+  manageId,
+}: {
+  player: Player | undefined;
+  side: "white" | "black";
+  /** The tournament id when the organizer can act on this player. */
+  manageId: string | null;
+}) {
+  const name = player?.name ?? "Unknown";
+  return (
+    <>
+      <Pawn side={side} />
+      <span className="tileName">
+        {manageId && player && !player.left ? (
+          <PlayerMenu tournamentId={manageId} playerId={player.id} name={name}>
+            {name}
+          </PlayerMenu>
+        ) : (
+          name
+        )}
+      </span>
+      {player?.rating != null && <span className="tileRating">{player.rating}</span>}
+    </>
+  );
+}
+
 function PlayerLine({
   player,
   side,
   points,
   score,
+  manageId,
 }: {
   player: Player | undefined;
   side: "white" | "black";
   points: number;
   score: Score | null;
+  manageId: string | null;
 }) {
   return (
     <div className="tilePlayer">
-      <span
-        className={`disc ${side}`}
-        role="img"
-        aria-label={side === "white" ? "White pieces" : "Black pieces"}
-      />
-      <span className="tileName">{player?.name ?? "Unknown"}</span>
-      {player?.rating != null && <span className="tileRating">{player.rating}</span>}
+      <PlayerIdentity player={player} side={side} manageId={manageId} />
       {score ? (
         <span className={`tileScore ${score.tone}`}>{score.label}</span>
       ) : (
@@ -119,12 +168,16 @@ function BoardTile({
   match,
   playerById,
   pointsById,
+  manageId,
 }: {
   match: RoundMatch;
   playerById: Map<string, Player>;
   pointsById: Map<string, number>;
+  manageId: string | null;
 }) {
   const scores = match.result ? boardScores(match.result) : null;
+  const white = playerById.get(match.whiteId);
+  const black = playerById.get(match.blackId);
   return (
     <article className={`boardTile ${match.result ? "isFinished" : "isPlaying"}`}>
       <div className="tileNumber">
@@ -132,28 +185,49 @@ function BoardTile({
         {match.result && <span>Finished</span>}
       </div>
       <div className="tileBody">
-        <PlayerLine
-          player={playerById.get(match.whiteId)}
-          side="white"
-          points={pointsById.get(match.whiteId) ?? 0}
-          score={scores && scores[0]}
-        />
-        <PlayerLine
-          player={playerById.get(match.blackId)}
-          side="black"
-          points={pointsById.get(match.blackId) ?? 0}
-          score={scores && scores[1]}
-        />
-        <div className="tileStatus">
-          {match.result ? `Result recorded: ${RESULT_NAME[match.result]}` : "In play"}
-        </div>
+        {manageId && !match.result ? (
+          <BoardPointsEntry
+            matchId={match.id}
+            whiteName={white?.name ?? "White"}
+            blackName={black?.name ?? "Black"}
+            white={<PlayerIdentity player={white} side="white" manageId={manageId} />}
+            black={<PlayerIdentity player={black} side="black" manageId={manageId} />}
+          />
+        ) : (
+          <>
+            <PlayerLine
+              player={white}
+              side="white"
+              points={pointsById.get(match.whiteId) ?? 0}
+              score={scores && scores[0]}
+              manageId={manageId}
+            />
+            <PlayerLine
+              player={black}
+              side="black"
+              points={pointsById.get(match.blackId) ?? 0}
+              score={scores && scores[1]}
+              manageId={manageId}
+            />
+          </>
+        )}
+        <div className="tileStatus">{match.result ? OUTCOME[match.result] : "In play"}</div>
       </div>
     </article>
   );
 }
 
-export function HallDisplay({ tournament }: { tournament: TournamentData }) {
+export function HallDisplay({
+  tournament,
+  canManage = false,
+}: {
+  tournament: TournamentData;
+  canManage?: boolean;
+}) {
   const { players, matches } = tournament;
+  const registering = tournament.status === "registration";
+  const active = tournament.status === "active";
+  const manageId = canManage && active ? tournament.id : null;
   const rounds = roundNumbers(matches);
   const current = currentRound(matches);
   const shownRound = current ?? rounds[rounds.length - 1] ?? null;
@@ -184,6 +258,16 @@ export function HallDisplay({ tournament }: { tournament: TournamentData }) {
     { length: Math.max(0, lastColumn - firstColumn + 1) },
     (_, i) => firstColumn + i,
   );
+
+  const swiss = settings.format === "swiss";
+  const nextPairing =
+    swiss && (registering || active)
+      ? nextSwissRound(roundsPublished, matches, settings.swissRounds)
+      : null;
+  let generateLabel: string | null = null;
+  if (nextPairing !== null) generateLabel = `Generate round ${nextPairing}`;
+  else if (registering && !swiss) generateLabel = "Generate pairings";
+  if (registering && players.length < 2) generateLabel = null;
 
   let title = "Pairings not published yet";
   if (current !== null) title = `Round ${current} of ${totalRounds}`;
@@ -226,6 +310,15 @@ export function HallDisplay({ tournament }: { tournament: TournamentData }) {
               See results
             </Link>
           )}
+          {canManage && (
+            <OrganizerBar
+              tournamentId={tournament.id}
+              name={tournament.name}
+              generateLabel={generateLabel}
+              canFinish={active && swiss && nextPairing !== null}
+              canDiscard={(registering || active) && matches.every((m) => !m.result)}
+            />
+          )}
         </div>
 
         {rounds.length > 0 && (
@@ -250,7 +343,13 @@ export function HallDisplay({ tournament }: { tournament: TournamentData }) {
         <section className="hallBoards">
           {boards.length > 0 && <h2>{boardsHeading}</h2>}
           {boards.map((m) => (
-            <BoardTile key={m.id} match={m} playerById={playerById} pointsById={pointsById} />
+            <BoardTile
+              key={m.id}
+              match={m}
+              playerById={playerById}
+              pointsById={pointsById}
+              manageId={manageId}
+            />
           ))}
           {pointByes.length > 0 && (
             <p className="byeNote">Bye (1 point): {pointByes.map((p) => p.name).join(", ")}</p>
@@ -282,11 +381,21 @@ export function HallDisplay({ tournament }: { tournament: TournamentData }) {
                     <tr key={r.player.id}>
                       <td>
                         <span className={`rank${r.place <= 3 ? ` rank${r.place}` : ""}`}>
-                          {r.place}
+                          #{r.place}
                         </span>
                       </td>
                       <td className="scoreName">
-                        {r.player.name}
+                        {manageId && !r.player.left ? (
+                          <PlayerMenu
+                            tournamentId={manageId}
+                            playerId={r.player.id}
+                            name={r.player.name}
+                          >
+                            {r.player.name}
+                          </PlayerMenu>
+                        ) : (
+                          r.player.name
+                        )}
                         {r.player.left && <LeftBadge />}
                       </td>
                       {scoreColumns.map((round) => (

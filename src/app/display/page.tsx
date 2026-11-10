@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { loadTournament } from "@/lib/db";
 import { demoHallMatches } from "@/lib/demo";
+import { getAdminId } from "@/lib/permissions";
 import { HallDisplay } from "@/components/HallDisplay";
 import { AutoRefresh } from "@/components/AutoRefresh";
 
@@ -16,20 +16,18 @@ export default async function DisplayPage() {
     return (
       <div className="card empty">
         <h2>No tournaments yet</h2>
-        <Link className="button" href="/admin">
-          Organizer
-        </Link>
       </div>
     );
   }
 
   // The preview uses fixed sample results so the screen shows finished boards and standings.
   const data = tournament.demo ? { ...tournament, matches: demoHallMatches } : tournament;
+  const canManage = !tournament.demo && Boolean(await getAdminId());
 
   return (
     <>
       <AutoRefresh />
-      <HallDisplay tournament={data} />
+      <HallDisplay tournament={data} canManage={canManage} />
     </>
   );
 }
