@@ -19,15 +19,24 @@ export const metadata: Metadata = {
 };
 
 function AuthControls() {
-  if (!authConfigured) return <span className="statusPill">Demo mode</span>;
+  if (!authConfigured) {
+    return (
+      <Link className="navButton" href="/admin">
+        Sign in / Organizer
+      </Link>
+    );
+  }
   return (
     <Suspense>
       <Show when="signed-out">
-        <SignInButton mode="modal">
-          <button className="navButton">Sign in</button>
+        <SignInButton mode="modal" forceRedirectUrl="/admin">
+          <button className="navButton">Sign in / Organizer</button>
         </SignInButton>
       </Show>
       <Show when="signed-in">
+        <Link className="navButton" href="/admin">
+          Organizer
+        </Link>
         <UserButton />
       </Show>
     </Suspense>
@@ -50,20 +59,17 @@ function Shell({ children }: { children: React.ReactNode }) {
         <nav aria-label="Primary">
           <Link href="/events">Events</Link>
           <Link href="/events?tab=standings">Standings</Link>
-          <Link href="/display">Venue display</Link>
-          <Link href="/#how-it-works">How it works</Link>
-          <Link className="navButton" href="/admin">
-            Organizer
-          </Link>
-          <AuthControls />
+          <Link href="/display">Venue Display</Link>
+          <Link href="/">How it Works</Link>
         </nav>
+        <div className="navActions">
+          <AuthControls />
+        </div>
       </header>
       <main id="main" className="main">
         {children}
       </main>
-      <footer>
-        © 2026 AVA.uprb <span>In-person round-robin chess.</span>
-      </footer>
+      <footer>© 2026 AVA.uprb. All rights reserved.</footer>
     </>
   );
 }

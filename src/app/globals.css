@@ -156,7 +156,7 @@ code {
 /* ---------- Site chrome ---------- */
 
 .nav {
-  min-height: 76px;
+  min-height: 80px;
   padding: 0 max(24px, calc((100vw - var(--max-width)) / 2));
   display: flex;
   align-items: center;
@@ -180,6 +180,12 @@ code {
   color: #ffffff;
 }
 
+.navActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .brand {
   font-weight: 800;
   font-size: 1.27rem;
@@ -198,15 +204,6 @@ code {
   color: var(--sky);
 }
 
-.statusPill {
-  font-size: 0.75rem;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  color: var(--accent-text);
-  border-radius: 99px;
-  padding: 4px 9px;
-}
-
 .main {
   max-width: var(--max-width);
   margin: 0 auto;
@@ -219,8 +216,9 @@ footer {
   justify-content: space-between;
   gap: 16px;
   border-top: 1px solid var(--border);
-  padding: 23px max(24px, calc((100vw - var(--max-width)) / 2));
-  color: var(--muted);
+  padding: 48px max(24px, calc((100vw - var(--max-width)) / 2));
+  background: var(--surface);
+  color: var(--text-soft);
   font-size: 0.8rem;
 }
 
@@ -1056,10 +1054,6 @@ tr:hover td {
   .filterRow {
     flex-wrap: wrap;
   }
-
-  footer span {
-    display: none;
-  }
 }
 
 /* ---------- Landing page ---------- */
@@ -1076,36 +1070,31 @@ tr:hover td {
   display: flex;
   justify-content: center;
   text-align: center;
-  background: radial-gradient(circle at 50% 45%, #1d3f96 0%, #152b58 55%, #0f2147 100%);
+  background: #162b50;
 }
 
+/* The chess image is the one referenced by the Stitch design; navy shows if it fails to load. */
 .heroArt {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-  user-select: none;
+  background: url("https://lh3.googleusercontent.com/aida-public/AB6AXuDwhK2D1-7k3xF42wKxXEwlLbjUqv7G3oncf2nAoAcWXj-qw_WE4DZC9VgIRFLbqapAHCxuO-iw5WmAuKx08RWU7uMmqg18TbX_jXMCtWC_Lk3DIXdKSyClI9YmtJdZYhsZhNQ_daPpfRPYcVugAj5fEwR-UZAgg4X5I40jOSb5ZUMBfQ2siojBIPevVH_g7r7MlyFVFxIiM9y_61pAG9vM71scn8J5U9hUjudHBV1biWwQ_AKJqxbK0Q")
+    center / cover no-repeat;
+  filter: contrast(1.1) brightness(1.1);
+  opacity: 0.7;
 }
 
-.heroBoard {
+.landingHero::after {
+  content: "";
   position: absolute;
-  left: 50%;
-  bottom: -55%;
-  width: 1600px;
-  height: 1600px;
-  transform: translateX(-50%) perspective(1000px) rotateX(62deg);
-  background: repeating-conic-gradient(rgba(96, 165, 250, 0.14) 0 25%, transparent 0 50%) 0 0 /
-    200px 200px;
-}
-
-.heroArt span {
-  position: absolute;
-  line-height: 1;
-  color: rgba(96, 165, 250, 0.2);
-  font-family: "Segoe UI Symbol", "DejaVu Sans", serif;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(30, 82, 216, 0.18) 0%, rgba(19, 39, 74, 0.75) 75%),
+    linear-gradient(to bottom, rgba(19, 39, 74, 0.6), rgba(22, 43, 80, 0.3), rgba(19, 39, 74, 0.85));
 }
 
 .heroContent {
   position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1204,49 +1193,8 @@ tr:hover td {
   font-size: 0.8rem;
 }
 
-.howItWorks {
-  max-width: var(--max-width);
-  margin: 0 auto;
-  padding: 56px 24px 72px;
-}
-
-.howItWorks h2 {
-  margin-bottom: 24px;
-}
-
-.stepper {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 16px;
-}
-
-.stepper li {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 18px;
-}
-
-.stepNumber {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  margin-bottom: 12px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 0.86rem;
-  font-weight: 700;
-}
-
-.stepper p {
-  margin: 6px 0 0;
-  color: var(--text-soft);
-  font-size: 0.875rem;
+.factBar div + div {
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 /* ---------- Venue display ---------- */
@@ -1639,10 +1587,6 @@ tr:hover td {
   .hallGrid {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .stepper {
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  }
 }
 
 @media (max-width: 640px) {
@@ -1650,8 +1594,8 @@ tr:hover td {
     grid-template-columns: 1fr 1fr;
   }
 
-  .stepper {
-    grid-template-columns: 1fr;
+  .factBar div + div {
+    border-left: 0;
   }
 
   .boardTile {
