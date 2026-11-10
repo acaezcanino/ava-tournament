@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { loadTournament, liveConfigured } from "@/lib/db";
 import { TournamentView } from "@/components/TournamentView";
 
@@ -27,9 +26,6 @@ export default async function EventsPage({ searchParams }: Props) {
       ) : (
         <div className="card empty">
           <h2>No tournaments yet</h2>
-          <Link className="button" href="/admin">
-            Organizer
-          </Link>
         </div>
       )}
     </>

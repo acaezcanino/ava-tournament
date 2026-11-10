@@ -21,7 +21,7 @@ You are contributing to a **real, in-person chess tournament app that runs round
 - Auth: Clerk conditional integration. Admin allowlist comes from `ADMIN_CLERK_USER_IDS`.
 - Data: Supabase Postgres, server-only service role client, database RLS on every table. SQL schema/functions are in `supabase/schema.sql`.
 - Public UI: `src/components/TournamentView.tsx`.
-- Admin UI: `src/components/AdminConsole.tsx`; server-side permission gate in `src/app/admin/page.tsx` and `src/lib/permissions.ts`.
+- Organizer UI: signed-in admins get score buttons, round controls and a right-click Mark as left on the venue display (`src/components/HallDisplay.tsx`, `src/components/HallOrganizer.tsx`). Creating a tournament is at `src/app/create`. Server-side permission gate in `src/lib/permissions.ts`.
 - PGN: `src/components/MoveRecorder.tsx` and `chess.js` for legal move validation. Underpromotion is supported.
 - Admin match results: `POST /api/admin/matches/[id]/result`; finalization is atomic in Postgres.
 - Pairing generator: `src/lib/tournament.ts` and tests in `tests/tournament.test.ts`.

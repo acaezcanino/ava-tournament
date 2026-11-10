@@ -30,14 +30,11 @@ function AuthControls() {
   return (
     <Suspense>
       <Show when="signed-out">
-        <SignInButton mode="modal" forceRedirectUrl="/admin">
+        <SignInButton mode="modal" forceRedirectUrl="/display">
           <button className="navButton">Sign in / Organizer</button>
         </SignInButton>
       </Show>
       <Show when="signed-in">
-        <Link className="navButton" href="/admin">
-          Organizer
-        </Link>
         <UserButton />
       </Show>
     </Suspense>
@@ -71,7 +68,19 @@ function Shell({ children }: { children: React.ReactNode }) {
       <main id="main" className="main">
         {children}
       </main>
-      <footer>© 2026 AVA.uprb. All rights reserved.</footer>
+      <footer>
+        <span>© 2026 AVA.uprb. All rights reserved.</span>
+        <nav className="footerLinks" aria-label="Footer">
+          <a href="https://handbook.fide.com/" target="_blank" rel="noreferrer">
+            FIDE Regulations
+          </a>
+          <a href="https://arb.fide.com/" target="_blank" rel="noreferrer">
+            Arbiter Documentation
+          </a>
+          <Link href="/">Privacy</Link>
+          <Link href="/">Support</Link>
+        </nav>
+      </footer>
     </>
   );
 }

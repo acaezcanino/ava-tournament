@@ -110,22 +110,19 @@ export function TournamentSetupForm({ busy = false, format: fixedFormat, onCreat
       }}
     >
       {!fixedFormat && (
-        <>
-          <h2>New tournament</h2>
-          <div className="systemPicker" role="group" aria-label="System">
-            {SYSTEMS.map((system) => (
-              <button
-                key={system.value}
-                type="button"
-                className="systemCard"
-                aria-pressed={format === system.value}
-                onClick={() => setFormat(system.value)}
-              >
-                {system.label}
-              </button>
-            ))}
-          </div>
-        </>
+        <div className="systemPicker" role="group" aria-label="System">
+          {SYSTEMS.map((system) => (
+            <button
+              key={system.value}
+              type="button"
+              className="systemCard"
+              aria-pressed={format === system.value}
+              onClick={() => setFormat(system.value)}
+            >
+              {system.label}
+            </button>
+          ))}
+        </div>
       )}
 
       <div className="formGrid setupSection">

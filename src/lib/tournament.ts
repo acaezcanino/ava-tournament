@@ -287,6 +287,23 @@ export function pointsByRound(
   return table;
 }
 
+/** Reads typed game points: 1, 0, 0.5, .5, 0,5 or ½. Anything else is null. */
+export function parsePoints(text: string): number | null {
+  const value = text.trim().replace(",", ".");
+  if (value === "½") return 0.5;
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(value)) return null;
+  const points = Number(value);
+  return points === 0 || points === 0.5 || points === 1 ? points : null;
+}
+
+/** The result for a pair of typed points, or null unless they add up to one game. */
+export function resultFromPoints(white: number, black: number): Exclude<Result, null> | null {
+  if (white === 1 && black === 0) return "1-0";
+  if (white === 0 && black === 1) return "0-1";
+  if (white === 0.5 && black === 0.5) return "1/2-1/2";
+  return null;
+}
+
 /** One name per line, trimmed, with blank lines ignored. */
 export function parsePlayerNames(text: string): string[] {
   return text

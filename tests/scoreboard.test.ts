@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { firstDuplicateName, parsePlayerNames, pointsByRound } from "@/lib/tournament";
+import {
+  firstDuplicateName,
+  parsePlayerNames,
+  parsePoints,
+  pointsByRound,
+  resultFromPoints,
+} from "@/lib/tournament";
 import { game } from "./helpers";
 
 describe("pointsByRound", () => {
@@ -29,6 +35,32 @@ describe("pointsByRound", () => {
         .get("a")
         ?.get(3),
     ).toBe(1);
+  });
+});
+
+describe("typed points", () => {
+  it("accepts the three game scores in common spellings", () => {
+    for (const text of ["1", "1.0", " 1 "]) expect(parsePoints(text)).toBe(1);
+    for (const text of ["0", "0.0"]) expect(parsePoints(text)).toBe(0);
+    for (const text of ["0.5", ".5", "0,5", "½"]) expect(parsePoints(text)).toBe(0.5);
+  });
+
+  it("rejects anything else", () => {
+    for (const text of ["", "2", "0.25", "-1", "abc", "1-0", "1e0", "0.5.5"]) {
+      expect(parsePoints(text)).toBeNull();
+    }
+  });
+
+  it("turns valid pairs into a result", () => {
+    expect(resultFromPoints(1, 0)).toBe("1-0");
+    expect(resultFromPoints(0, 1)).toBe("0-1");
+    expect(resultFromPoints(0.5, 0.5)).toBe("1/2-1/2");
+  });
+
+  it("refuses pairs that are not one game", () => {
+    expect(resultFromPoints(1, 1)).toBeNull();
+    expect(resultFromPoints(0, 0)).toBeNull();
+    expect(resultFromPoints(1, 0.5)).toBeNull();
   });
 });
 

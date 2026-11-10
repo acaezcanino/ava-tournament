@@ -22,9 +22,9 @@ export function CreateTournament({ format }: { format?: TournamentFormat }) {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
-      // If pairing fails, the organizer page still offers the Generate button.
+      // If pairing fails, the venue display still offers the Generate button.
       await fetch(`/api/admin/tournaments/${body.id}/generate`, { method: "POST" });
-      router.push("/admin");
+      router.push("/display");
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Request failed.");

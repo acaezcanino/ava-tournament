@@ -180,7 +180,8 @@ code {
   color: #ffffff;
 }
 
-body:has(.landing) .nav {
+body:has(.landing) .nav,
+body:has(.results) .nav {
   border-bottom: 1px solid #ffffff;
 }
 
@@ -256,6 +257,7 @@ body:has(.landing) .nav {
 }
 
 .brandAccent {
+  margin-left: 2px;
   color: var(--sky);
 }
 
@@ -266,8 +268,20 @@ body:has(.landing) .nav {
   min-height: 80vh;
 }
 
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.footerLinks a:hover {
+  color: var(--accent-text);
+}
+
 footer {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   border-top: 1px solid var(--border);
@@ -1201,6 +1215,7 @@ tr:hover td {
 }
 
 .heroLockup h1 span {
+  margin-left: 0.12em;
   color: var(--sky);
   font-size: 0.56em;
   font-weight: 700;
@@ -1658,19 +1673,20 @@ tr:hover td {
   gap: 10px;
 }
 
-.disc {
-  flex: 0 0 16px;
-  height: 16px;
-  border-radius: 50%;
+.pawn {
+  flex: 0 0 26px;
+  height: 26px;
+  stroke: var(--text);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
 }
 
-.disc.white {
-  background: #ffffff;
-  border: 2px solid #94a3b8;
+.pawn.white {
+  fill: #ffffff;
 }
 
-.disc.black {
-  background: var(--text);
+.pawn.black {
+  fill: var(--text);
 }
 
 .tileName {
@@ -1724,6 +1740,68 @@ tr:hover td {
   font-weight: 600;
 }
 
+.tileEntry {
+  display: grid;
+  gap: 10px;
+}
+
+.tilePointsInput {
+  flex: 0 0 72px;
+  width: 72px;
+  height: 40px;
+  margin-left: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.tilePointsInput[aria-invalid="true"] {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.hallOrganizer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.playerMenuTarget {
+  cursor: context-menu;
+}
+
+.playerMenu {
+  position: fixed;
+  z-index: 70;
+  width: 170px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(10, 35, 82, 0.2);
+}
+
+.playerMenu button {
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.playerMenu button:hover {
+  background: var(--surface-2);
+}
+
 .hallSide {
   display: grid;
   gap: 24px;
@@ -1775,7 +1853,7 @@ tr:hover td {
 }
 
 .rank {
-  width: 32px;
+  width: 40px;
   height: 32px;
   display: grid;
   place-items: center;
