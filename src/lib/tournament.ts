@@ -7,10 +7,12 @@
  * - Win = 1, draw = 0.5, loss = 0. A forfeit counts as a win/loss but is excluded from
  *   Sonneborn–Berger. Byes (odd player counts) award no points.
  * - Ranking: points, then Sonneborn–Berger, then wins.
+ * - A player who leaves keeps their score. Their unfinished games are dropped and nobody is
+ *   re-paired, so those games are the one case where a scheduled pair does not play.
  */
 
 export type Result = "1-0" | "0-1" | "1/2-1/2" | "forfeit-white" | "forfeit-black" | null;
-export type Player = { id: string; name: string; rating: number | null };
+export type Player = { id: string; name: string; rating: number | null; left?: boolean };
 export type RoundMatch = {
   id: string;
   round: number;
@@ -123,7 +125,7 @@ export function byesByRound(players: Player[], matches: RoundMatch[]): Map<numbe
         playing.add(m.blackId);
       }
     }
-    const resting = players.filter((p) => !playing.has(p.id)).map((p) => p.id);
+    const resting = players.filter((p) => !p.left && !playing.has(p.id)).map((p) => p.id);
     if (resting.length > 0) byes.set(round, resting);
   }
   return byes;
@@ -198,6 +200,15 @@ export function standings(players: Player[], matches: RoundMatch[]): StandingsRo
     row.place = tied ? prior.place : index + 1;
   });
   return sorted;
+}
+
+/**
+ * The schedule without unfinished games involving a player who left. Finished games stay, so
+ * everyone keeps the points they earned. Opponents simply sit out the dropped games.
+ */
+export function withoutAbandonedGames(players: Player[], matches: RoundMatch[]): RoundMatch[] {
+  const left = new Set(players.filter((p) => p.left).map((p) => p.id));
+  return matches.filter((m) => m.result || !(left.has(m.whiteId) || left.has(m.blackId)));
 }
 
 /** The earliest round that still has an unfinished match, or null if there is none. */

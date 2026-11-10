@@ -752,6 +752,31 @@ tr:hover td {
   border-radius: 8px;
 }
 
+.leftBadge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--warn-border);
+  border-radius: 99px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 0.72rem;
+  font-style: normal;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.chipLeave {
+  background: none;
+  border: 0;
+  color: var(--accent-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  min-height: 28px;
+  padding: 2px 4px;
+  text-decoration: underline;
+}
+
 .chipRemove {
   background: none;
   border: 0;

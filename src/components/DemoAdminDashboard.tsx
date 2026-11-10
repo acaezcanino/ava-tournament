@@ -4,11 +4,12 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   generateRoundRobin,
   standings,
+  withoutAbandonedGames,
   type Player,
   type RoundMatch,
   type Result,
 } from "@/lib/tournament";
-import { PlayerChips, StandingsTable } from "./shared";
+import { PlayerChips, StandingsTable, leaveConfirmMessage } from "./shared";
 import { ResultEntry } from "./ResultEntry";
 import { RoundList } from "./RoundList";
 
@@ -188,9 +189,10 @@ type TournamentProps = {
 
 function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
   const { players, matches, published } = state;
-  const rows = useMemo(() => standings(players, matches), [players, matches]);
-  const openMatches = matches.filter((m) => !m.result);
-  const completed = matches.length - openMatches.length;
+  const schedule = useMemo(() => withoutAbandonedGames(players, matches), [players, matches]);
+  const rows = useMemo(() => standings(players, schedule), [players, schedule]);
+  const openMatches = schedule.filter((m) => !m.result);
+  const completed = schedule.length - openMatches.length;
 
   function addPlayer(name: string, rating: number | null) {
     if (players.length >= MAX_PLAYERS) {
@@ -204,6 +206,15 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
   function removePlayer(id: string) {
     if (published) return;
     save({ ...state, players: players.filter((p) => p.id !== id) });
+  }
+
+  function markLeft(player: Player) {
+    if (!window.confirm(leaveConfirmMessage(player.name))) return;
+    save({
+      ...state,
+      players: players.map((p) => (p.id === player.id ? { ...p, left: true } : p)),
+    });
+    setNotice(`${player.name} marked as left.`);
   }
 
   function generate() {
@@ -253,7 +264,8 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
 
         {published ? (
           <p className="muted">
-            Pairings generated. Players cannot be added or removed after the schedule is published.
+            Pairings generated. New players cannot be added. If someone has to leave, use Mark as
+            left beside their name.
           </p>
         ) : (
           <>
@@ -272,7 +284,11 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
           </>
         )}
 
-        <PlayerChips players={players} onRemove={published ? undefined : removePlayer} />
+        <PlayerChips
+          players={players}
+          onRemove={published ? undefined : removePlayer}
+          onLeave={published ? markLeft : undefined}
+        />
       </div>
 
       {published && openMatches.length > 0 && (
@@ -305,7 +321,7 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
             <div className="panelHead">
               <h2>Live standings</h2>
               <span>
-                {completed}/{matches.length} results
+                {completed}/{schedule.length} results
               </span>
             </div>
             <StandingsTable rows={rows} />
@@ -315,7 +331,7 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
             <h2>Schedule and results</h2>
             <RoundList
               players={players}
-              matches={matches}
+              matches={schedule}
               renderActions={(m) =>
                 m.result ? (
                   <button

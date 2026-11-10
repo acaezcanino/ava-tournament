@@ -6,7 +6,7 @@ import {
   type Result,
   type RoundMatch,
 } from "@/lib/tournament";
-import { RESULT_NAME, byesForRound, nameLookup, roundNumbers } from "./shared";
+import { LeftBadge, RESULT_NAME, byesForRound, nameLookup, roundNumbers } from "./shared";
 
 const RAIL_ROUNDS = 5;
 const RAIL_BOARDS = 6;
@@ -226,7 +226,10 @@ export function HallDisplay({ tournament }: { tournament: TournamentData }) {
               {rows.slice(0, STANDINGS_SHOWN).map((r) => (
                 <li key={r.player.id}>
                   <span className={`rank${r.place <= 3 ? ` rank${r.place}` : ""}`}>#{r.place}</span>
-                  <span className="standingName">{r.player.name}</span>
+                  <span className="standingName">
+                    {r.player.name}
+                    {r.player.left && <LeftBadge />}
+                  </span>
                   <strong>{pts(r.points)}</strong>
                 </li>
               ))}

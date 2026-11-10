@@ -6,7 +6,7 @@ import { SignInButton, useAuth } from "@clerk/nextjs";
 import type { TournamentData } from "@/lib/db";
 import { standings, nextOpponent, type Result } from "@/lib/tournament";
 import { RoundList } from "./RoundList";
-import { StandingsTable, byesForRound, roundNumbers } from "./shared";
+import { LeftBadge, StandingsTable, byesForRound, roundNumbers } from "./shared";
 
 export type Tab = "pairings" | "standings" | "players";
 
@@ -160,7 +160,7 @@ export function TournamentView({
           >
             {players.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name}
+                {p.left ? `${p.name} (left)` : p.name}
               </option>
             ))}
           </select>
@@ -179,7 +179,13 @@ export function TournamentView({
             </div>
           ) : (
             <div className="nextMatch">
-              <strong>{allComplete ? "Tournament complete" : "No scheduled match"}</strong>
+              <strong>
+                {current?.left
+                  ? "Left the tournament"
+                  : allComplete
+                    ? "Tournament complete"
+                    : "No scheduled match"}
+              </strong>
             </div>
           )}
           {byeRounds.length > 0 && (
@@ -261,7 +267,10 @@ export function TournamentView({
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.player.id}>
-                        <td>{r.player.name}</td>
+                        <td>
+                          {r.player.name}
+                          {r.player.left && <LeftBadge />}
+                        </td>
                         <td>{r.player.rating ?? "Unrated"}</td>
                         <td>{r.played}</td>
                       </tr>

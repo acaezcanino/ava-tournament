@@ -99,6 +99,20 @@ create table if not exists public.result_audit (
   created_at timestamptz not null default now()
 );
 
+-- Set when a player leaves after pairings are published. They keep their score;
+-- their unfinished games are no longer played.
+alter table public.entries add column if not exists left_at timestamptz;
+
+-- Every player status change is recorded here with the admin who made it.
+create table if not exists public.player_audit (
+  id uuid primary key default gen_random_uuid(),
+  tournament_id uuid not null references public.tournaments(id),
+  player_id uuid not null references public.players(id),
+  action text not null check (action in ('left')),
+  edited_by text not null,
+  created_at timestamptz not null default now()
+);
+
 -- ---------------------------------------------------------------------
 -- 2. Indexes
 -- ---------------------------------------------------------------------
@@ -117,10 +131,11 @@ alter table public.players enable row level security;
 alter table public.entries enable row level security;
 alter table public.matches enable row level security;
 alter table public.result_audit enable row level security;
+alter table public.player_audit enable row level security;
 
 -- Belt and braces: Supabase grants table privileges to anon/authenticated by
 -- default. RLS already blocks them; revoking makes the intent explicit.
-revoke all on public.tournaments, public.players, public.entries, public.matches, public.result_audit
+revoke all on public.tournaments, public.players, public.entries, public.matches, public.result_audit, public.player_audit
   from anon, authenticated;
 
 -- ---------------------------------------------------------------------
@@ -240,33 +255,94 @@ begin
 end;
 $$;
 
+-- Complete an active event once no playable game is left. Unfinished games
+-- involving a player who left do not count, because they will not be played.
+create or replace function public.complete_if_finished(p_tournament uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (
+    select 1 from public.matches m
+    where m.tournament_id = p_tournament
+      and m.result is null
+      and not exists (
+        select 1 from public.entries e
+        where e.tournament_id = p_tournament
+          and e.player_id in (m.white_player_id, m.black_player_id)
+          and e.left_at is not null
+      )
+  ) then
+    update public.tournaments set status = 'completed' where id = p_tournament and status = 'active';
+  end if;
+end;
+$$;
+
 -- Record an official result once, write the audit row, and complete the event when all games are done.
+-- The tournament row lock keeps this from racing with mark_player_left.
 create or replace function public.finalize_match(p_match uuid, p_result text, p_pgn text, p_editor text)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   tid uuid;
+  white_id uuid;
+  black_id uuid;
 begin
   if p_result not in ('1-0', '0-1', '1/2-1/2', 'forfeit-white', 'forfeit-black') then
     raise exception 'Invalid result';
   end if;
   if p_editor is null or length(p_editor) < 3 then raise exception 'Invalid admin'; end if;
-  if not exists (select 1 from public.matches where id = p_match) then
+  select tournament_id, white_player_id, black_player_id into tid, white_id, black_id
+    from public.matches where id = p_match;
+  if not found then
     raise exception 'Match not found' using errcode = 'AV404';
   end if;
+  perform 1 from public.tournaments where id = tid for update;
+  if exists (
+    select 1 from public.entries
+    where tournament_id = tid and player_id in (white_id, black_id) and left_at is not null
+  ) then
+    raise exception 'This game was dropped because a player left the tournament' using errcode = 'AV409';
+  end if;
   update public.matches set result = p_result, pgn = p_pgn, finished_at = now()
-    where id = p_match and result is null
-    returning tournament_id into tid;
+    where id = p_match and result is null;
   if not found then
     raise exception 'This match is already finalized' using errcode = 'AV409';
   end if;
   insert into public.result_audit (match_id, result, edited_by) values (p_match, p_result, p_editor);
-  if not exists (select 1 from public.matches where tournament_id = tid and result is null) then
-    update public.tournaments set status = 'completed' where id = tid and status = 'active';
+  perform public.complete_if_finished(tid);
+end;
+$$;
+
+-- Mark a player as having left a tournament in progress. Finished games and points
+-- are untouched, nobody is re-paired, and the change is audited.
+create or replace function public.mark_player_left(p_tournament uuid, p_player uuid, p_editor text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  current_status text;
+begin
+  if p_editor is null or length(p_editor) < 3 then raise exception 'Invalid admin'; end if;
+  select status into current_status from public.tournaments where id = p_tournament for update;
+  if not found then raise exception 'Tournament not found' using errcode = 'AV404'; end if;
+  if current_status <> 'active' then
+    raise exception 'Only players in a tournament in progress can be marked as left' using errcode = 'AV409';
   end if;
+  if not exists (select 1 from public.entries where tournament_id = p_tournament and player_id = p_player) then
+    raise exception 'Player is not registered in this tournament' using errcode = 'AV404';
+  end if;
+  update public.entries set left_at = now()
+    where tournament_id = p_tournament and player_id = p_player and left_at is null;
+  if not found then
+    raise exception 'This player is already marked as left' using errcode = 'AV409';
+  end if;
+  insert into public.player_audit (tournament_id, player_id, action, edited_by)
+    values (p_tournament, p_player, 'left', p_editor);
+  perform public.complete_if_finished(p_tournament);
 end;
 $$;
 
 -- Only the server (service_role) may call these functions.
+revoke all on function public.complete_if_finished(uuid) from public, anon, authenticated;
+revoke all on function public.mark_player_left(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.complete_if_finished(uuid) to service_role;
+grant execute on function public.mark_player_left(uuid, uuid, text) to service_role;
 revoke all on function public.register_existing_player(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.unregister_player(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.publish_round_robin(uuid, jsonb) from public, anon, authenticated;
