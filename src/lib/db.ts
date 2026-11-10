@@ -1,6 +1,14 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
-import { withoutAbandonedGames, type Player, type RoundMatch, type Result } from "./tournament";
+import {
+  DEFAULT_SETTINGS,
+  withoutAbandonedGames,
+  type EventSettings,
+  type Player,
+  type RoundBye,
+  type RoundMatch,
+  type Result,
+} from "./tournament";
 import { demoPlayers, demoMatches } from "./demo";
 
 // Env checks are plain boolean reads: importing this file never throws,
@@ -35,6 +43,10 @@ export type TournamentData = {
   status: string;
   players: Player[];
   matches: RoundMatch[];
+  settings: EventSettings;
+  byes: RoundBye[];
+  /** Highest round published, even if every game in it was later dropped. */
+  roundsPublished: number;
   demo: boolean;
 };
 
@@ -47,6 +59,9 @@ export const fallback: TournamentData = {
   status: "demo",
   players: demoPlayers,
   matches: demoMatches,
+  settings: DEFAULT_SETTINGS,
+  byes: [],
+  roundsPublished: 7,
   demo: true,
 };
 
@@ -60,14 +75,22 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
   if (!dbConfigured) return id && id !== "demo" ? null : fallback;
 
   const db = getDb();
-  const base = db.from("tournaments").select("id,name,venue,starts_at,status");
+  const base = db
+    .from("tournaments")
+    .select(
+      "id,name,venue,starts_at,status,format,swiss_rounds,time_type,time_minutes,time_increment",
+    );
   const { data: t, error: tournamentError } = await (id
     ? base.eq("id", id).maybeSingle()
-    : base.order("created_at", { ascending: false }).limit(1).maybeSingle());
+    : base
+        .neq("status", "cancelled")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle());
   if (tournamentError) throw new Error(tournamentError.message);
   if (!t) return null;
 
-  const [entriesRes, matchesRes] = await Promise.all([
+  const [entriesRes, matchesRes, byesRes] = await Promise.all([
     db
       .from("entries")
       .select("created_at,left_at,players(id,name,rating)")
@@ -79,9 +102,15 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
       .eq("tournament_id", t.id)
       .order("round_number")
       .order("board_number"),
+    db
+      .from("round_byes")
+      .select("round_number,player_id")
+      .eq("tournament_id", t.id)
+      .order("round_number"),
   ]);
   if (entriesRes.error) throw new Error(entriesRes.error.message);
   if (matchesRes.error) throw new Error(matchesRes.error.message);
+  if (byesRes.error) throw new Error(byesRes.error.message);
 
   // PostgREST may type the joined relation as an object or an array.
   const players: Player[] = (entriesRes.data ?? []).flatMap((entry: unknown) => {
@@ -102,6 +131,11 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
     pgn: m.pgn,
   }));
 
+  const byes: RoundBye[] = (byesRes.data ?? []).map((b) => ({
+    round: b.round_number,
+    playerId: b.player_id,
+  }));
+
   return {
     id: t.id,
     name: t.name,
@@ -110,6 +144,15 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
     status: t.status,
     players,
     matches: withoutAbandonedGames(players, matches),
+    settings: {
+      format: t.format,
+      swissRounds: t.swiss_rounds,
+      timeType: t.time_type,
+      timeMinutes: t.time_minutes,
+      timeIncrement: t.time_increment,
+    },
+    byes,
+    roundsPublished: Math.max(0, ...matches.map((m) => m.round), ...byes.map((b) => b.round)),
     demo: false,
   };
 }

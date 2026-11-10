@@ -13,14 +13,9 @@ export default async function AdminPage() {
   if (!adminId) {
     return (
       <div className="adminLayout">
-        <div className="eyebrow">ACCESS RESTRICTED</div>
         <h1>Organizer dashboard</h1>
         <div className="card">
           <h2>Admin account required</h2>
-          <p>
-            Sign in through Clerk. The project owner must add your Clerk user ID to{" "}
-            <code>ADMIN_CLERK_USER_IDS</code> in Vercel. Public visitors cannot enter results.
-          </p>
         </div>
       </div>
     );

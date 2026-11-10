@@ -1,14 +1,14 @@
 # Chess Round — Claude Code operating instructions
 
-You are contributing to a **real, in-person round-robin chess tournament app**. These are project rules, not suggestions.
+You are contributing to a **real, in-person chess tournament app that runs round-robin or Swiss events**. These are project rules, not suggestions.
 
 ## Critical product invariants
 
-1. **ROUND ROBIN ONLY.** Generate all pairings once with the circle/Berger algorithm. Every unordered pair plays exactly once. Do not implement Swiss pairings, score-based re-pairing, elimination, or advancement.
-2. Points: win = 1, draw = 0.5, loss = 0. Byes occur only to balance odd player counts and do not award a point in this single round-robin implementation.
+1. **ROUND ROBIN OR SWISS, CHOSEN PER TOURNAMENT BEFORE PAIRINGS ARE PUBLISHED.** Round robin: generate all pairings once with the circle/Berger algorithm, and every unordered pair plays exactly once. Swiss: pair one round at a time from current scores, after the previous round is finished, and no two players meet twice. The one exception to playing a scheduled game is a player marked as left: they keep their score, their unfinished games are dropped, and nobody is re-paired. Do not implement elimination or advancement.
+2. Points: win = 1, draw = 0.5, loss = 0. Byes occur only to balance odd player counts. A round-robin bye awards no point. A Swiss bye awards one point, and a player gets at most one.
 3. Each match can have White win, Black win, draw, or documented forfeit. A draw is a normal final result, not a trigger for tiebreak games.
 4. Tournament rankings are based on points, with Sonneborn–Berger and then wins as provisional secondary measures; organizers must publish official tiebreak policy before play. Do not invent or override FIDE/US Chess ratings.
-5. Games occur **physically**. The board is for **manual PGN/move capture and replay**, not network chess or automated adjudication.
+5. Games occur **physically** and organizers enter only the final result. This is not network chess or automated adjudication, and time controls are informational because clocks are physical.
 6. Admins, not players, submit official results. Only server-side authorization may modify tournament records. Audit everything. Anonymous visitors can view public data but must never mutate official data.
 7. `src/lib/tournament.ts` contains the source-of-truth scheduling and standings logic. Add tests for any change to this file.
 8. No secret keys in the client. `SUPABASE_SERVICE_ROLE_KEY`, `CLERK_SECRET_KEY`, and any Vercel token must never be checked into git or prefixed `NEXT_PUBLIC_`.

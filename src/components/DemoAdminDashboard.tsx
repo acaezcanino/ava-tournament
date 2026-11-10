@@ -1,15 +1,33 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import {
   generateRoundRobin,
   standings,
   withoutAbandonedGames,
+  DEFAULT_SETTINGS,
+  maxSwissRounds,
+  nextSwissRound,
+  pairSwissRound,
+  type EventSettings,
+  type SwissRound,
+  type TournamentFormat,
+  type RoundBye,
   type Player,
   type RoundMatch,
   type Result,
 } from "@/lib/tournament";
-import { PlayerChips, StandingsTable, leaveConfirmMessage } from "./shared";
+import { EventSettingsForm } from "./EventSettingsForm";
+import { ResultsPodium } from "./ResultsPodium";
+import { TournamentSetupForm } from "./TournamentSetupForm";
+import {
+  PlayerChips,
+  StandingsTable,
+  formatSummary,
+  leaveConfirmMessage,
+  timeControlLabel,
+} from "./shared";
 import { ResultEntry } from "./ResultEntry";
 import { RoundList } from "./RoundList";
 
@@ -21,6 +39,8 @@ type DemoState = {
   players: Player[];
   matches: RoundMatch[];
   published: boolean;
+  settings?: EventSettings;
+  byes?: RoundBye[];
 };
 
 const STORAGE_KEY = "chess-round-demo-organizer-v1";
@@ -79,9 +99,22 @@ function newPlayerId(): string {
   return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function swissMatches(round: number, paired: SwissRound): RoundMatch[] {
+  return paired.pairings.map((p) => ({
+    id: `s${round}b${p.board}`,
+    round,
+    board: p.board,
+    whiteId: p.whiteId,
+    blackId: p.blackId,
+    result: null,
+    pgn: null,
+  }));
+}
+
 /* ---------- Dashboard ---------- */
 
-export function DemoAdminDashboard() {
+export function DemoAdminDashboard({ initialFormat }: { initialFormat?: TournamentFormat }) {
+  const router = useRouter();
   const raw = useSyncExternalStore(subscribe, readRaw, () => null);
   // Until the browser state is known (server render / hydration) the raw value is null.
   const state = useMemo(() => parseState(raw), [raw]);
@@ -98,20 +131,10 @@ export function DemoAdminDashboard() {
 
   return (
     <div className="adminLayout">
-      <div className="eyebrow">DEMO · LOCAL PRACTICE MODE</div>
-      <h1>Demo organizer dashboard</h1>
-      <p>
-        Try the full organizer workflow: register players, generate the round-robin schedule, enter
-        results, record moves and watch standings update.
-      </p>
+      <h1>Organizer dashboard</h1>
 
       <div className="demoBanner" role="note">
-        <strong>PREVIEW · PRACTICE ONLY</strong>
-        <p>
-          This dashboard runs entirely in your browser as a local practice. Nothing is saved to the
-          database, and none of this appears on the public tournament page. Connect Clerk and
-          Supabase for official events.
-        </p>
+        <strong>Preview only</strong>
       </div>
 
       {notice && (
@@ -123,60 +146,26 @@ export function DemoAdminDashboard() {
       {state ? (
         <DemoTournament state={state} save={save} setNotice={setNotice} reset={reset} />
       ) : (
-        <CreateDemoTournament
-          onCreate={(name, venue) => {
-            save({ name, venue, players: [], matches: [], published: false });
-            setNotice("Practice tournament created.");
+        <TournamentSetupForm
+          format={initialFormat}
+          onCreate={({ name, venue, settings, names }) => {
+            const players = names.map((n) => ({ id: newPlayerId(), name: n, rating: null }));
+            const paired = settings.format === "swiss" ? pairSwissRound(players, [], []) : null;
+            save({
+              name,
+              venue,
+              settings,
+              players,
+              matches: paired ? swissMatches(1, paired) : generateRoundRobin(players),
+              byes: paired?.byeId ? [{ round: 1, playerId: paired.byeId }] : [],
+              published: true,
+            });
+            setNotice("Bracket created.");
+            if (initialFormat) router.push("/admin");
           }}
         />
       )}
-
-      <div className="card">
-        <h3>Going live</h3>
-        <p>
-          To unlock verified administrator access and permanent results, configure Clerk, Supabase,
-          the SQL migration, and <code>ADMIN_CLERK_USER_IDS</code> in your local{" "}
-          <code>.env.local</code> and Vercel environment variables. See <code>README.md</code> and{" "}
-          <code>docs/DEPLOYMENT.md</code>.
-        </p>
-      </div>
     </div>
-  );
-}
-
-function CreateDemoTournament({ onCreate }: { onCreate: (name: string, venue: string) => void }) {
-  const [name, setName] = useState("Practice Round Robin");
-  const [venue, setVenue] = useState("");
-
-  return (
-    <form
-      className="card"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (name.trim()) onCreate(name.trim(), venue.trim());
-      }}
-    >
-      <h2>Create a practice tournament</h2>
-      <div className="formGrid">
-        <label>
-          Event name
-          <input value={name} onChange={(e) => setName(e.target.value)} required />
-        </label>
-        <label>
-          Venue
-          <input
-            value={venue}
-            onChange={(e) => setVenue(e.target.value)}
-            placeholder="Venue / room"
-          />
-        </label>
-      </div>
-      <div className="row" style={{ marginTop: 16 }}>
-        <button type="submit" className="button" disabled={!name.trim()}>
-          Create practice tournament
-        </button>
-      </div>
-    </form>
   );
 }
 
@@ -189,14 +178,21 @@ type TournamentProps = {
 
 function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
   const { players, matches, published } = state;
+  const settings = state.settings ?? DEFAULT_SETTINGS;
+  const byes = useMemo(() => state.byes ?? [], [state.byes]);
+  const swiss = settings.format === "swiss";
   const schedule = useMemo(() => withoutAbandonedGames(players, matches), [players, matches]);
-  const rows = useMemo(() => standings(players, schedule), [players, schedule]);
+  const rows = useMemo(() => standings(players, schedule, byes), [players, schedule, byes]);
   const openMatches = schedule.filter((m) => !m.result);
   const completed = schedule.length - openMatches.length;
+  const roundsPublished = Math.max(0, ...matches.map((m) => m.round), ...byes.map((b) => b.round));
+  const nextRound = swiss ? nextSwissRound(roundsPublished, schedule, settings.swissRounds) : null;
+  const timeLabel = timeControlLabel(settings);
+  const [showResults, setShowResults] = useState(false);
 
   function addPlayer(name: string, rating: number | null) {
     if (players.length >= MAX_PLAYERS) {
-      setNotice(`A round robin supports at most ${MAX_PLAYERS} players.`);
+      setNotice(`A tournament supports at most ${MAX_PLAYERS} players.`);
       return;
     }
     save({ ...state, players: [...players, { id: newPlayerId(), name, rating }] });
@@ -217,7 +213,39 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
     setNotice(`${player.name} marked as left.`);
   }
 
+  function saveSettings(next: EventSettings) {
+    save({ ...state, settings: next });
+    setNotice("Tournament settings saved.");
+  }
+
+  function generateSwissRound() {
+    if (roundsPublished === 0 && (settings.swissRounds ?? 0) > maxSwissRounds(players.length)) {
+      setNotice(
+        `${players.length} players can play at most ${maxSwissRounds(players.length)} Swiss rounds.`,
+      );
+      return;
+    }
+    if (!window.confirm(`Generate round ${nextRound}? These pairings will be locked.`)) return;
+    try {
+      const round = roundsPublished + 1;
+      const paired = pairSwissRound(players, schedule, byes);
+      save({
+        ...state,
+        matches: [...matches, ...swissMatches(round, paired)],
+        byes: paired.byeId ? [...byes, { round, playerId: paired.byeId }] : byes,
+        published: true,
+      });
+      setNotice(`Round ${round} generated.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not generate pairings.");
+    }
+  }
+
   function generate() {
+    if (swiss) {
+      generateSwissRound();
+      return;
+    }
     if (!window.confirm("Generate all round-robin pairings? Registration will be locked.")) return;
     try {
       save({ ...state, matches: generateRoundRobin(players), published: true });
@@ -227,14 +255,12 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
     }
   }
 
-  function recordResult(matchId: string, result: Exclude<Result, null>, pgn: string): boolean {
+  function recordResult(matchId: string, result: Exclude<Result, null>): boolean {
     save({
       ...state,
-      matches: matches.map((m) =>
-        m.id === matchId ? { ...m, result, pgn: pgn.trim() || null } : m,
-      ),
+      matches: matches.map((m) => (m.id === matchId ? { ...m, result } : m)),
     });
-    setNotice("Result saved locally (practice only).");
+    setNotice("Result saved.");
     return true;
   }
 
@@ -247,6 +273,10 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
 
   return (
     <>
+      {!published && (
+        <EventSettingsForm initial={settings} playerCount={players.length} onSave={saveSettings} />
+      )}
+
       <div className="card">
         <div className="panelHead">
           <div>
@@ -256,18 +286,17 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
               {players.length} registered · {published ? "pairings generated" : "registration open"}{" "}
               · practice
             </p>
+            <p className="muted">
+              {formatSummary(settings, players.length)}
+              {timeLabel ? ` · ${timeLabel}` : ""}
+            </p>
           </div>
           <button type="button" className="button danger" onClick={reset}>
             Reset demo
           </button>
         </div>
 
-        {published ? (
-          <p className="muted">
-            Pairings generated. New players cannot be added. If someone has to leave, use Mark as
-            left beside their name.
-          </p>
-        ) : (
+        {!published && (
           <>
             <AddPlayerForm onAdd={addPlayer} />
             <div className="row" style={{ marginTop: 8 }}>
@@ -277,9 +306,8 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
                 disabled={players.length < 2}
                 onClick={generate}
               >
-                Generate all round-robin pairings
+                {swiss ? "Generate round 1" : "Generate all round-robin pairings"}
               </button>
-              {players.length < 2 && <span className="tiny muted">Add at least 2 players.</span>}
             </div>
           </>
         )}
@@ -293,25 +321,42 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
 
       {published && openMatches.length > 0 && (
         <div className="card">
-          <h2>Enter match result</h2>
-          <p>Enter the outcome of a physical game. Move notation is optional.</p>
-          <ResultEntry
-            players={players}
-            openMatches={openMatches}
-            confirmMessage="Save this practice result?"
-            submitLabel="Save practice result"
-            onSubmit={recordResult}
-          />
+          <h2>Results</h2>
+          <ResultEntry players={players} openMatches={openMatches} onSubmit={recordResult} />
         </div>
       )}
 
-      {published && openMatches.length === 0 && (
+      {showResults && (
+        <div className="resultsOverlay" role="dialog" aria-modal="true" aria-label="Results">
+          <div className="demoBanner">
+            <strong>Preview only</strong>
+          </div>
+          <button
+            type="button"
+            className="button secondary resultsClose"
+            onClick={() => setShowResults(false)}
+          >
+            Close
+          </button>
+          <ResultsPodium title={state.name} rows={rows} />
+        </div>
+      )}
+
+      {published && nextRound !== null && (
+        <div className="card">
+          <h2>Round {roundsPublished} finished</h2>
+          <button type="button" className="button" onClick={generate}>
+            Generate round {nextRound}
+          </button>
+        </div>
+      )}
+
+      {published && openMatches.length === 0 && nextRound === null && (
         <div className="card">
           <h2>All games complete</h2>
-          <p>
-            Every practice game has a result. Review the standings below, or reset the demo to start
-            over.
-          </p>
+          <button type="button" className="button" onClick={() => setShowResults(true)}>
+            See results
+          </button>
         </div>
       )}
 
@@ -319,7 +364,7 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
         <>
           <div className="card">
             <div className="panelHead">
-              <h2>Live standings</h2>
+              <h2>Standings</h2>
               <span>
                 {completed}/{schedule.length} results
               </span>
@@ -332,6 +377,7 @@ function DemoTournament({ state, save, setNotice, reset }: TournamentProps) {
             <RoundList
               players={players}
               matches={schedule}
+              swissByes={byes}
               renderActions={(m) =>
                 m.result ? (
                   <button
@@ -370,11 +416,7 @@ function AddPlayerForm({ onAdd }: { onAdd: (name: string, rating: number | null)
     <form className="row" onSubmit={submit}>
       <label>
         Player name
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Player's full name"
-        />
+        <input value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <label style={{ flexBasis: 140, flexGrow: 0 }}>
         Rating (optional)
