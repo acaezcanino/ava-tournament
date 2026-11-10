@@ -204,7 +204,7 @@ export function HallDisplay({ tournament }: { tournament: TournamentData }) {
 
       <div className="hallGrid">
         <section className="hallBoards">
-          <h2>{current === null ? "Final round" : "Current pairings"}</h2>
+          <h2>{current === null && shownRound !== null ? "Final round" : "Current pairings"}</h2>
           {boards.length === 0 ? (
             <p className="muted">Pairings will appear here when the organizer publishes them.</p>
           ) : (
