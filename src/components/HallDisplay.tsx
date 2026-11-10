@@ -23,7 +23,6 @@ function boardScores(result: Exclude<Result, null>): [Score, Score] {
   return [draw, draw];
 }
 
-const firstName = (name: string) => name.split(" ")[0];
 const pts = (points: number) => `${points.toFixed(1)} pts`;
 
 /** At most RAIL_ROUNDS rounds, keeping the current round near the middle. */
@@ -60,7 +59,7 @@ function RoundCard({
         {shown.map((m) => (
           <li key={m.id}>
             <span>
-              {firstName(nameOf(m.whiteId))} vs {firstName(nameOf(m.blackId))}
+              {nameOf(m.whiteId)} vs {nameOf(m.blackId)}
             </span>
             <b>{m.result ? RESULT_NAME[m.result] : "–"}</b>
           </li>

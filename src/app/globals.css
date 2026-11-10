@@ -1313,9 +1313,8 @@ tr:hover td {
 }
 
 .railCard li span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .railCard li b {
