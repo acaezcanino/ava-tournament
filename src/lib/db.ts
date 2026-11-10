@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
-import type { Player, RoundMatch, Result } from "./tournament";
+import { withoutAbandonedGames, type Player, type RoundMatch, type Result } from "./tournament";
 import { demoPlayers, demoMatches } from "./demo";
 
 // Env checks are plain boolean reads: importing this file never throws,
@@ -70,7 +70,7 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
   const [entriesRes, matchesRes] = await Promise.all([
     db
       .from("entries")
-      .select("created_at,players(id,name,rating)")
+      .select("created_at,left_at,players(id,name,rating)")
       .eq("tournament_id", t.id)
       .order("created_at"),
     db
@@ -84,13 +84,13 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
   if (matchesRes.error) throw new Error(matchesRes.error.message);
 
   // PostgREST may type the joined relation as an object or an array.
-  const players: Player[] = (entriesRes.data ?? [])
-    .map((entry: unknown) => {
-      const joined = (entry as { players: Player | Player[] | null }).players;
-      return Array.isArray(joined) ? joined[0] : joined;
-    })
-    .filter((p): p is Player => Boolean(p))
-    .map((p) => ({ id: p.id, name: p.name, rating: p.rating ?? null }));
+  const players: Player[] = (entriesRes.data ?? []).flatMap((entry: unknown) => {
+    const row = entry as { left_at: string | null; players: Player | Player[] | null };
+    const joined = Array.isArray(row.players) ? row.players[0] : row.players;
+    if (!joined) return [];
+    const player: Player = { id: joined.id, name: joined.name, rating: joined.rating ?? null };
+    return [row.left_at ? { ...player, left: true } : player];
+  });
 
   const matches: RoundMatch[] = (matchesRes.data ?? []).map((m) => ({
     id: m.id,
@@ -109,7 +109,7 @@ export async function loadTournament(id?: string): Promise<TournamentData | null
     startsAt: t.starts_at,
     status: t.status,
     players,
-    matches,
+    matches: withoutAbandonedGames(players, matches),
     demo: false,
   };
 }

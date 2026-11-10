@@ -39,8 +39,17 @@ export function byesForRound(players: Player[], matches: RoundMatch[], round: nu
       playing.add(m.blackId);
     }
   }
-  return players.filter((p) => !playing.has(p.id));
+  return players.filter((p) => !p.left && !playing.has(p.id));
 }
+
+/** Shown beside a player who left the tournament after pairings were published. */
+export function LeftBadge() {
+  return <em className="leftBadge">Left</em>;
+}
+
+/** Confirmation text used before marking a player as left. */
+export const leaveConfirmMessage = (name: string) =>
+  `Mark ${name} as left? Enter the result of any game they finished first. They keep their score and get no more games, and their opponents sit out those rounds. This cannot be undone.`;
 
 export function StandingsTable({ rows }: { rows: StandingsRow[] }) {
   return (
@@ -64,6 +73,7 @@ export function StandingsTable({ rows }: { rows: StandingsRow[] }) {
               <td>#{r.place}</td>
               <td>
                 <strong>{r.player.name}</strong>
+                {r.player.left && <LeftBadge />}
               </td>
               <td>
                 <strong>{r.points}</strong>
@@ -88,9 +98,11 @@ export function StandingsTable({ rows }: { rows: StandingsRow[] }) {
 export function PlayerChips({
   players,
   onRemove,
+  onLeave,
 }: {
   players: Player[];
   onRemove?: (id: string) => void;
+  onLeave?: (player: Player) => void;
 }) {
   if (!players.length) return <p className="muted">No players registered yet.</p>;
   return (
@@ -99,6 +111,17 @@ export function PlayerChips({
         <span key={p.id}>
           {i + 1}. {p.name}
           {p.rating != null ? ` (${p.rating})` : ""}
+          {p.left && <LeftBadge />}
+          {onLeave && !p.left && (
+            <button
+              type="button"
+              className="chipLeave"
+              aria-label={`Mark ${p.name} as left`}
+              onClick={() => onLeave(p)}
+            >
+              Mark as left
+            </button>
+          )}
           {onRemove && (
             <button
               type="button"

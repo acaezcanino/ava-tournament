@@ -1,27 +1,45 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { ClerkProvider, SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/nextjs";
+import { Hanken_Grotesk } from "next/font/google";
+import { ClerkProvider, Show, SignInButton, UserButton } from "@clerk/nextjs";
 import { authConfigured } from "@/lib/db";
 import "./globals.css";
 
+const hankenGrotesk = Hanken_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "Chess Round · Tournament Manager",
-  description: "In-person round-robin chess tournaments, live standings, boards and results.",
+  title: "AVA.uprb · In-person chess tournaments",
+  description: "In-person round-robin chess tournaments, standings, boards and results.",
 };
 
 function AuthControls() {
-  if (!authConfigured) return <span className="statusPill">Demo mode</span>;
+  if (!authConfigured) {
+    return (
+      <Link className="navButton" href="/admin">
+        Sign in / Organizer
+      </Link>
+    );
+  }
   return (
-    <>
-      <SignedOut>
-        <SignInButton mode="modal">
-          <button className="navButton">Sign in</button>
+    <Suspense>
+      <Show when="signed-out">
+        <SignInButton mode="modal" forceRedirectUrl="/admin">
+          <button className="navButton">Sign in / Organizer</button>
         </SignInButton>
-      </SignedOut>
-      <SignedIn>
+      </Show>
+      <Show when="signed-in">
+        <Link className="navButton" href="/admin">
+          Organizer
+        </Link>
         <UserButton />
-      </SignedIn>
-    </>
+      </Show>
+    </Suspense>
   );
 }
 
@@ -33,30 +51,32 @@ function Shell({ children }: { children: React.ReactNode }) {
       </a>
       <header className="nav">
         <Link href="/" className="brand">
-          <span className="brandmark" aria-hidden="true">
-            ♞
-          </span>{" "}
-          Chess Round<span className="brandDot">.</span>
+          <Image className="brandLogo" src="/ava-logo.png" alt="" width={36} height={36} priority />
+          <span>
+            AVA<span className="brandAccent">.uprb</span>
+          </span>
         </Link>
         <nav aria-label="Primary">
-          <Link href="/">Tournaments</Link>
-          <Link href="/admin">Organizer</Link>
-          <AuthControls />
+          <Link href="/events">Events</Link>
+          <Link href="/events?tab=standings">Standings</Link>
+          <Link href="/display">Venue Display</Link>
+          <Link href="/">How it Works</Link>
         </nav>
+        <div className="navActions">
+          <AuthControls />
+        </div>
       </header>
       <main id="main" className="main">
         {children}
       </main>
-      <footer>
-        Chess Round · In-person chess, online visibility. <span>Built for your club.</span>
-      </footer>
+      <footer>© 2026 AVA.uprb. All rights reserved.</footer>
     </>
   );
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={hankenGrotesk.variable}>
       <body>
         {authConfigured ? (
           <ClerkProvider>

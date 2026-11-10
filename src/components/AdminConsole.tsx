@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { TournamentData } from "@/lib/db";
-import { PlayerChips } from "./shared";
+import type { Player } from "@/lib/tournament";
+import { PlayerChips, leaveConfirmMessage } from "./shared";
 import { ResultEntry } from "./ResultEntry";
 
 /** Live organizer console. Every change goes through authenticated server routes. */
@@ -143,6 +144,12 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
     }
   }
 
+  function markLeft(player: Player) {
+    if (window.confirm(leaveConfirmMessage(player.name))) {
+      request(`/api/admin/tournaments/${initial.id}/players/${player.id}/leave`);
+    }
+  }
+
   function generate() {
     if (window.confirm("Publish all round-robin pairings? They will be locked once published.")) {
       request(`/api/admin/tournaments/${initial.id}/generate`);
@@ -195,11 +202,16 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
           </>
         ) : (
           <p className="muted">
-            Pairings published. New players cannot be added during active play.
+            Pairings published. New players cannot be added during active play. If someone has to
+            leave, use Mark as left beside their name.
           </p>
         )}
 
-        <PlayerChips players={initial.players} onRemove={registering ? removePlayer : undefined} />
+        <PlayerChips
+          players={initial.players}
+          onRemove={registering ? removePlayer : undefined}
+          onLeave={initial.status === "active" ? markLeft : undefined}
+        />
       </div>
 
       {openMatches.length > 0 && (
