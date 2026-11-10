@@ -41,7 +41,7 @@ The more experienced developer owns environment variables, schema migration, bra
 
 ## Known MVP limitations / next work
 
-- No admin UI to archive/reopen tournaments, correct official results, edit players, or support multiple simultaneous events in one dashboard. Add these as reviewed features.
+- No admin UI to archive/reopen tournaments, edit players, or support multiple simultaneous events in one dashboard. Add these as reviewed features.
 - No production rate-limiting, spam prevention or real-time subscriptions; public pages currently refresh manually.
 - Rating is displayed only as an optional imported seed rating; there is no internal Elo engine.
 - Match PGN saves on result finalization; in-progress game recovery and autosave are not implemented.

@@ -1554,6 +1554,41 @@ tr:hover td {
   border: 2px solid var(--accent);
 }
 
+.railCard.isViewed {
+  border-color: var(--text);
+}
+
+.railLink {
+  display: block;
+  min-width: 0;
+}
+
+.railLink .railCard {
+  height: 100%;
+}
+
+.railLink:hover .railCard {
+  border-color: var(--accent);
+}
+
+.tileStatusRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.tileEdit {
+  justify-self: start;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .railHead {
   display: flex;
   justify-content: space-between;

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { TournamentData } from "@/lib/db";
-import { BoardPointsEntry, OrganizerBar, PlayerMenu } from "./HallOrganizer";
+import { BoardPointsEntry, CorrectableBoard, OrganizerBar, PlayerMenu } from "./HallOrganizer";
 import {
   currentRound,
   nextSwissRound,
@@ -63,11 +63,16 @@ function RoundCard({
   matches,
   current,
   nameOf,
+  href,
+  viewed,
 }: {
   round: number;
   matches: RoundMatch[];
   current: number | null;
   nameOf: (id: string) => string;
+  /** Set for organizers, who can open any round. */
+  href?: string;
+  viewed: boolean;
 }) {
   const isCurrent = round === current;
   const isDone = matches.every((m) => m.result);
@@ -75,8 +80,8 @@ function RoundCard({
   const label = isCurrent ? "In progress" : isDone ? "Completed" : "Upcoming";
   const shown = matches.slice(0, RAIL_BOARDS);
 
-  return (
-    <div className={`railCard ${state}`}>
+  const card = (
+    <div className={`railCard ${state}${viewed ? " isViewed" : ""}`}>
       <div className="railHead">
         <strong>Round {round}</strong>
         <span>{label}</span>
@@ -93,6 +98,13 @@ function RoundCard({
       </ul>
       {matches.length > shown.length && <small>+{matches.length - shown.length} more boards</small>}
     </div>
+  );
+
+  if (!href) return card;
+  return (
+    <Link className="railLink" href={href} scroll={false} aria-label={`Open round ${round}`}>
+      {card}
+    </Link>
   );
 }
 
@@ -169,15 +181,43 @@ function BoardTile({
   playerById,
   pointsById,
   manageId,
+  canCorrect,
+  laterRounds,
 }: {
   match: RoundMatch;
   playerById: Map<string, Player>;
   pointsById: Map<string, number>;
   manageId: string | null;
+  canCorrect: boolean;
+  laterRounds: boolean;
 }) {
   const scores = match.result ? boardScores(match.result) : null;
   const white = playerById.get(match.whiteId);
   const black = playerById.get(match.blackId);
+  const status = match.result ? OUTCOME[match.result] : "In play";
+  const lines = (
+    <>
+      <PlayerLine
+        player={white}
+        side="white"
+        points={pointsById.get(match.whiteId) ?? 0}
+        score={scores && scores[0]}
+        manageId={manageId}
+      />
+      <PlayerLine
+        player={black}
+        side="black"
+        points={pointsById.get(match.blackId) ?? 0}
+        score={scores && scores[1]}
+        manageId={manageId}
+      />
+    </>
+  );
+  const whiteIdentity = <PlayerIdentity player={white} side="white" manageId={manageId} />;
+  const blackIdentity = <PlayerIdentity player={black} side="black" manageId={manageId} />;
+  const whiteName = white?.name ?? "White";
+  const blackName = black?.name ?? "Black";
+
   return (
     <article className={`boardTile ${match.result ? "isFinished" : "isPlaying"}`}>
       <div className="tileNumber">
@@ -185,33 +225,35 @@ function BoardTile({
         {match.result && <span>Finished</span>}
       </div>
       <div className="tileBody">
-        {manageId && !match.result ? (
-          <BoardPointsEntry
+        {canCorrect && match.result ? (
+          <CorrectableBoard
             matchId={match.id}
-            whiteName={white?.name ?? "White"}
-            blackName={black?.name ?? "Black"}
-            white={<PlayerIdentity player={white} side="white" manageId={manageId} />}
-            black={<PlayerIdentity player={black} side="black" manageId={manageId} />}
+            board={match.board}
+            current={match.result}
+            laterRounds={laterRounds}
+            whiteName={whiteName}
+            blackName={blackName}
+            white={whiteIdentity}
+            black={blackIdentity}
+            lines={lines}
+            status={status}
           />
         ) : (
           <>
-            <PlayerLine
-              player={white}
-              side="white"
-              points={pointsById.get(match.whiteId) ?? 0}
-              score={scores && scores[0]}
-              manageId={manageId}
-            />
-            <PlayerLine
-              player={black}
-              side="black"
-              points={pointsById.get(match.blackId) ?? 0}
-              score={scores && scores[1]}
-              manageId={manageId}
-            />
+            {manageId && !match.result ? (
+              <BoardPointsEntry
+                matchId={match.id}
+                whiteName={whiteName}
+                blackName={blackName}
+                white={whiteIdentity}
+                black={blackIdentity}
+              />
+            ) : (
+              lines
+            )}
+            <div className="tileStatus">{status}</div>
           </>
         )}
-        <div className="tileStatus">{match.result ? OUTCOME[match.result] : "In play"}</div>
       </div>
     </article>
   );
@@ -220,9 +262,12 @@ function BoardTile({
 export function HallDisplay({
   tournament,
   canManage = false,
+  requestedRound,
 }: {
   tournament: TournamentData;
   canManage?: boolean;
+  /** A round the organizer opened from the round cards. */
+  requestedRound?: number;
 }) {
   const { players, matches } = tournament;
   const registering = tournament.status === "registration";
@@ -230,7 +275,13 @@ export function HallDisplay({
   const manageId = canManage && active ? tournament.id : null;
   const rounds = roundNumbers(matches);
   const current = currentRound(matches);
-  const shownRound = current ?? rounds[rounds.length - 1] ?? null;
+  const liveRound = current ?? rounds[rounds.length - 1] ?? null;
+  const viewedRound =
+    canManage && requestedRound !== undefined && rounds.includes(requestedRound)
+      ? requestedRound
+      : null;
+  const shownRound = viewedRound ?? liveRound;
+  const canCorrect = canManage && (active || tournament.status === "completed");
   const nextRound = current === null ? undefined : rounds[rounds.indexOf(current) + 1];
 
   const nameOf = nameLookup(players);
@@ -252,7 +303,7 @@ export function HallDisplay({
   const percent = matches.length ? Math.round((finishedGames / matches.length) * 100) : 0;
 
   const scores = pointsByRound(matches, roundByes);
-  const lastColumn = Math.max(shownRound ?? 0, Math.min(roundsPublished, SCORE_COLUMNS));
+  const lastColumn = Math.max(liveRound ?? 0, Math.min(roundsPublished, SCORE_COLUMNS));
   const firstColumn = Math.max(1, lastColumn - SCORE_COLUMNS + 1);
   const scoreColumns = Array.from(
     { length: Math.max(0, lastColumn - firstColumn + 1) },
@@ -278,6 +329,7 @@ export function HallDisplay({
   if (current === null && shownRound !== null) {
     boardsHeading = moreRoundsToCome ? "Latest round" : "Final round";
   }
+  if (viewedRound !== null && viewedRound !== liveRound) boardsHeading = `Round ${viewedRound}`;
 
   return (
     <div className="hall">
@@ -325,13 +377,21 @@ export function HallDisplay({
           <>
             <h2 className="railLabel">Round progress</h2>
             <div className="roundRail">
-              {railWindow(rounds, current).map((round) => (
+              {railWindow(rounds, viewedRound ?? current).map((round) => (
                 <RoundCard
                   key={round}
                   round={round}
                   matches={inRound(round)}
                   current={current}
                   nameOf={nameOf}
+                  href={
+                    canManage
+                      ? round === liveRound
+                        ? "/display"
+                        : `/display?round=${round}`
+                      : undefined
+                  }
+                  viewed={round === viewedRound && round !== liveRound}
                 />
               ))}
             </div>
@@ -349,6 +409,8 @@ export function HallDisplay({
               playerById={playerById}
               pointsById={pointsById}
               manageId={manageId}
+              canCorrect={canCorrect}
+              laterRounds={m.round < roundsPublished}
             />
           ))}
           {pointByes.length > 0 && (

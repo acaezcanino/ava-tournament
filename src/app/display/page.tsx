@@ -9,7 +9,11 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Venue display · AVA.uprb" };
 
-export default async function DisplayPage() {
+type Props = { searchParams: Promise<{ round?: string | string[] }> };
+
+export default async function DisplayPage({ searchParams }: Props) {
+  const { round } = await searchParams;
+  const requestedRound = typeof round === "string" ? Number(round) : undefined;
   const tournament = await loadTournament();
 
   if (!tournament) {
@@ -27,7 +31,7 @@ export default async function DisplayPage() {
   return (
     <>
       <AutoRefresh />
-      <HallDisplay tournament={data} canManage={canManage} />
+      <HallDisplay tournament={data} canManage={canManage} requestedRound={requestedRound} />
     </>
   );
 }
