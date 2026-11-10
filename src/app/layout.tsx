@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Hanken_Grotesk } from "next/font/google";
 import { ClerkProvider, Show, SignInButton, UserButton } from "@clerk/nextjs";
+import { CreateMenu } from "@/components/CreateMenu";
 import { authConfigured } from "@/lib/db";
 import "./globals.css";
 
@@ -63,6 +64,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <Link href="/">How it Works</Link>
         </nav>
         <div className="navActions">
+          <CreateMenu />
           <AuthControls />
         </div>
       </header>

@@ -16,9 +16,8 @@ export default async function DisplayPage() {
     return (
       <div className="card empty">
         <h2>No tournaments yet</h2>
-        <p>The venue display will appear here once an organizer publishes a tournament.</p>
         <Link className="button" href="/admin">
-          Open organizer dashboard
+          Organizer
         </Link>
       </div>
     );

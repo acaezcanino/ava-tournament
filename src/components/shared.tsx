@@ -1,4 +1,13 @@
-import type { Player, RoundMatch, Result, StandingsRow } from "@/lib/tournament";
+import {
+  plannedRounds,
+  type EventSettings,
+  type Player,
+  type RoundBye,
+  type RoundMatch,
+  type Result,
+  type StandingsRow,
+  type TimeControlType,
+} from "@/lib/tournament";
 
 export type FinalResult = Exclude<Result, null>;
 
@@ -30,9 +39,19 @@ export function roundNumbers(matches: RoundMatch[]): number[] {
   return [...new Set(matches.map((m) => m.round))].sort((a, b) => a - b);
 }
 
-/** Players who sit out a round (bye): everyone not appearing in that round's matches. */
-export function byesForRound(players: Player[], matches: RoundMatch[], round: number): Player[] {
-  const playing = new Set<string>();
+/**
+ * Players who sit out a round with no point: everyone not in that round's matches, apart from
+ * players who left and players with a Swiss bye (see `swissByesForRound`).
+ */
+export function byesForRound(
+  players: Player[],
+  matches: RoundMatch[],
+  round: number,
+  swissByes: RoundBye[] = [],
+): Player[] {
+  const playing = new Set<string>(
+    swissByes.filter((b) => b.round === round).map((b) => b.playerId),
+  );
   for (const m of matches) {
     if (m.round === round) {
       playing.add(m.whiteId);
@@ -40,6 +59,37 @@ export function byesForRound(players: Player[], matches: RoundMatch[], round: nu
     }
   }
   return players.filter((p) => !p.left && !playing.has(p.id));
+}
+
+/** Players with a one-point Swiss bye in a round. */
+export function swissByesForRound(players: Player[], byes: RoundBye[], round: number): Player[] {
+  const ids = new Set(byes.filter((b) => b.round === round).map((b) => b.playerId));
+  return players.filter((p) => ids.has(p.id));
+}
+
+export const TIME_TYPE_LABEL: Record<TimeControlType, string> = {
+  blitz: "Blitz",
+  rapid: "Rapid",
+  classical: "Classical",
+};
+
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/** For example "Rapid · 10 min each", or null if no time control is set. */
+export function timeControlLabel(settings: EventSettings): string | null {
+  if (!settings.timeType || !settings.timeMinutes) return null;
+  const increment = settings.timeIncrement ? ` + ${settings.timeIncrement} sec per move` : "";
+  return `${TIME_TYPE_LABEL[settings.timeType]} · ${settings.timeMinutes} min each${increment}`;
+}
+
+/** Format, number of rounds and how many games each player will play. */
+export function formatSummary(settings: EventSettings, playerCount: number): string {
+  const rounds = plannedRounds(settings, playerCount);
+  if (settings.format === "swiss") {
+    return `Swiss · ${count(rounds, "round")} · each player plays up to ${count(rounds, "game")}`;
+  }
+  if (playerCount < 2) return "Round robin · rounds depend on the number of players";
+  return `Round robin · ${count(rounds, "round")} · each player plays ${count(playerCount - 1, "game")}`;
 }
 
 /** Shown beside a player who left the tournament after pairings were published. */
@@ -64,7 +114,7 @@ export function StandingsTable({ rows }: { rows: StandingsRow[] }) {
             <th scope="col">W</th>
             <th scope="col">D</th>
             <th scope="col">L</th>
-            <th scope="col">SB*</th>
+            <th scope="col">SB</th>
           </tr>
         </thead>
         <tbody>
@@ -86,11 +136,6 @@ export function StandingsTable({ rows }: { rows: StandingsRow[] }) {
           ))}
         </tbody>
       </table>
-      <p className="tiny muted">
-        * Sonneborn–Berger tiebreak: scores of defeated opponents plus half the scores of drawn
-        opponents. For official events, publish the tiebreak order before play. Byes award no
-        points.
-      </p>
     </div>
   );
 }

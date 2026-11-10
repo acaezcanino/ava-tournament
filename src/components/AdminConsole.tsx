@@ -4,8 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { TournamentData } from "@/lib/db";
-import type { Player } from "@/lib/tournament";
-import { PlayerChips, leaveConfirmMessage } from "./shared";
+import { nextSwissRound, type EventSettings, type Player } from "@/lib/tournament";
+import { EventSettingsForm } from "./EventSettingsForm";
+import { CreateTournament } from "./CreateTournament";
+import { PlayerChips, formatSummary, leaveConfirmMessage, timeControlLabel } from "./shared";
 import { ResultEntry } from "./ResultEntry";
 
 /** Live organizer console. Every change goes through authenticated server routes. */
@@ -38,32 +40,16 @@ export function AdminConsole({ initial }: { initial: TournamentData | null }) {
 
   return (
     <div className="adminLayout">
-      <div className="eyebrow">PRIVATE · ORGANIZER CONTROLS</div>
       <h1>Organizer dashboard</h1>
-      <p>
-        Set up the tournament, add players, publish the full schedule, and manually enter official
-        results after every game.
-      </p>
       {notice && (
         <div className="notice" role="status">
           {notice}
         </div>
       )}
 
-      {initial ? (
-        <TournamentSection initial={initial} busy={busy} request={request} />
-      ) : (
-        <CreateTournament busy={busy} request={request} />
-      )}
+      {initial && <TournamentSection initial={initial} busy={busy} request={request} />}
 
-      <div className="card">
-        <h3>Organizer guidance</h3>
-        <p>
-          Always use a feature branch and PR for code changes. Confirm participant identities and
-          results from the physical game sheets. Do not use browser mock data for official
-          standings.
-        </p>
-      </div>
+      {(!initial || initial.status === "completed") && <CreateTournament />}
     </div>
   );
 }
@@ -73,57 +59,36 @@ type SectionProps = {
   request: (url: string, payload?: unknown, method?: string) => Promise<boolean>;
 };
 
-function CreateTournament({ busy, request }: SectionProps) {
-  const [name, setName] = useState("Chess Club Round Robin");
-  const [venue, setVenue] = useState("");
-  const [capacity, setCapacity] = useState(16);
-
-  return (
-    <div className="card">
-      <h2>Create first tournament</h2>
-      <div className="formGrid">
-        <label>
-          Event name
-          <input value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          Venue
-          <input
-            value={venue}
-            onChange={(e) => setVenue(e.target.value)}
-            placeholder="Venue / room"
-          />
-        </label>
-        <label>
-          Maximum players
-          <input
-            type="number"
-            min="2"
-            max="128"
-            value={capacity}
-            onChange={(e) => setCapacity(Number(e.target.value))}
-          />
-        </label>
-      </div>
-      <div className="row" style={{ marginTop: 16 }}>
-        <button
-          type="button"
-          className="button"
-          disabled={busy}
-          onClick={() => request("/api/admin/tournaments", { name, venue, capacity })}
-        >
-          Create tournament
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function TournamentSection({ initial, busy, request }: SectionProps & { initial: TournamentData }) {
   const [newPlayer, setNewPlayer] = useState("");
   const [newRating, setNewRating] = useState("");
   const openMatches = initial.matches.filter((m) => !m.result);
   const registering = initial.status === "registration";
+  const active = initial.status === "active";
+  const canDiscard = (registering || active) && initial.matches.every((m) => !m.result);
+  const { settings, roundsPublished } = initial;
+  const swiss = settings.format === "swiss";
+  const nextRound =
+    swiss && (registering || active)
+      ? nextSwissRound(roundsPublished, initial.matches, settings.swissRounds)
+      : null;
+  const timeLabel = timeControlLabel(settings);
+
+  function saveSettings(next: EventSettings) {
+    request(`/api/admin/tournaments/${initial.id}/settings`, next, "PUT");
+  }
+
+  function discard() {
+    if (window.confirm(`Discard ${initial.name}? This cannot be undone.`)) {
+      request(`/api/admin/tournaments/${initial.id}/discard`);
+    }
+  }
+
+  function finishEarly() {
+    if (window.confirm("End this tournament now? No more rounds can be generated.")) {
+      request(`/api/admin/tournaments/${initial.id}/finish`);
+    }
+  }
 
   async function addPlayer() {
     const parsed = newRating.trim() === "" ? null : Number(newRating);
@@ -151,13 +116,25 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
   }
 
   function generate() {
-    if (window.confirm("Publish all round-robin pairings? They will be locked once published.")) {
+    const message = swiss
+      ? `Generate round ${nextRound}? These pairings will be locked once published.`
+      : "Publish all round-robin pairings? They will be locked once published.";
+    if (window.confirm(message)) {
       request(`/api/admin/tournaments/${initial.id}/generate`);
     }
   }
 
   return (
     <>
+      {registering && (
+        <EventSettingsForm
+          initial={settings}
+          playerCount={initial.players.length}
+          busy={busy}
+          onSave={saveSettings}
+        />
+      )}
+
       <div className="card">
         <div className="panelHead">
           <div>
@@ -165,21 +142,28 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
             <p>
               {initial.players.length} registered · {initial.status}
             </p>
+            <p className="muted">
+              {formatSummary(settings, initial.players.length)}
+              {timeLabel ? ` · ${timeLabel}` : ""}
+            </p>
           </div>
-          <Link className="smallButton" href={`/t/${initial.id}`}>
-            Public view ↗
-          </Link>
+          <div className="row">
+            <Link className="smallButton" href={`/t/${initial.id}`}>
+              Public view ↗
+            </Link>
+            {canDiscard && (
+              <button type="button" className="smallButton" disabled={busy} onClick={discard}>
+                Discard
+              </button>
+            )}
+          </div>
         </div>
 
-        {registering ? (
+        {registering && (
           <>
             <label>
-              Add in-person participant
-              <input
-                value={newPlayer}
-                placeholder="Player's full name"
-                onChange={(e) => setNewPlayer(e.target.value)}
-              />
+              Add player
+              <input value={newPlayer} onChange={(e) => setNewPlayer(e.target.value)} />
             </label>
             <div className="row">
               <button
@@ -196,15 +180,10 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
                 disabled={busy || initial.players.length < 2}
                 onClick={generate}
               >
-                Generate all pairings
+                {swiss ? "Generate round 1" : "Generate all pairings"}
               </button>
             </div>
           </>
-        ) : (
-          <p className="muted">
-            Pairings published. New players cannot be added during active play. If someone has to
-            leave, use Mark as left beside their name.
-          </p>
         )}
 
         <PlayerChips
@@ -216,27 +195,40 @@ function TournamentSection({ initial, busy, request }: SectionProps & { initial:
 
       {openMatches.length > 0 && (
         <div className="card">
-          <h2>Enter match result</h2>
-          <p>Use the game sheet to enter results. Move notation is optional but recommended.</p>
+          <h2>Results</h2>
           <ResultEntry
             players={initial.players}
             openMatches={openMatches}
             busy={busy}
-            confirmMessage="Finalize this result? It cannot be edited in the starter without an explicit correction workflow."
-            onSubmit={(matchId, result, pgn) =>
-              request(`/api/admin/matches/${matchId}/result`, { result, pgn })
+            onSubmit={(matchId, result) =>
+              request(`/api/admin/matches/${matchId}/result`, { result })
             }
           />
         </div>
       )}
 
-      {initial.matches.length > 0 && openMatches.length === 0 && (
+      {active && nextRound !== null && (
+        <div className="card">
+          <h2>Round {roundsPublished} finished</h2>
+          <div className="row">
+            <button type="button" className="button" disabled={busy} onClick={generate}>
+              Generate round {nextRound}
+            </button>
+            <button type="button" className="button danger" disabled={busy} onClick={finishEarly}>
+              End tournament now
+            </button>
+          </div>
+        </div>
+      )}
+
+      {initial.matches.length > 0 && openMatches.length === 0 && nextRound === null && (
         <div className="card">
           <h2>All games complete</h2>
-          <p>
-            The public standings now reflect all finalized matches. Review the tie-break rules
-            before declaring an official champion.
-          </p>
+          {initial.status === "completed" && (
+            <Link className="button" href="/results">
+              See results
+            </Link>
+          )}
         </div>
       )}
     </>

@@ -15,7 +15,6 @@ export default async function EventsPage({ searchParams }: Props) {
     <>
       <section className="hero">
         <h1>Events</h1>
-        <p>See the pairings, follow a player and check who is leading.</p>
       </section>
 
       {tournament ? (
@@ -28,12 +27,8 @@ export default async function EventsPage({ searchParams }: Props) {
       ) : (
         <div className="card empty">
           <h2>No tournaments yet</h2>
-          <p>
-            The organizer can create the first tournament in the admin dashboard after connecting
-            Clerk and Supabase.
-          </p>
           <Link className="button" href="/admin">
-            Open organizer dashboard
+            Organizer
           </Link>
         </div>
       )}

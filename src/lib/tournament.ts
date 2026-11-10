@@ -1,11 +1,14 @@
 /**
- * Source of truth for round-robin scheduling and standings.
+ * Source of truth for round-robin and Swiss pairing, and for standings.
  *
  * Invariants (see CLAUDE.md):
- * - Round robin only: every unordered pair plays exactly once (circle/Berger method).
- * - Pairings never depend on scores.
+ * - Each tournament is either a round robin or a Swiss, chosen before pairings are published.
+ * - Round robin: every unordered pair plays exactly once (circle/Berger method), and pairings
+ *   never depend on scores.
+ * - Swiss: each round is paired from the current scores after the previous round is finished,
+ *   and no two players meet twice. A player gets at most one bye.
  * - Win = 1, draw = 0.5, loss = 0. A forfeit counts as a win/loss but is excluded from
- *   Sonneborn–Berger. Byes (odd player counts) award no points.
+ *   Sonneborn–Berger. Round-robin byes award no points; a Swiss bye awards one point.
  * - Ranking: points, then Sonneborn–Berger, then wins.
  * - A player who leaves keeps their score. Their unfinished games are dropped and nobody is
  *   re-paired, so those games are the one case where a scheduled pair does not play.
@@ -33,8 +36,44 @@ export type StandingsRow = {
   place: number;
 };
 
+/** A Swiss bye recorded for a round. Round-robin byes are implied by the schedule instead. */
+export type RoundBye = { round: number; playerId: string };
+export type SwissRound = {
+  pairings: { board: number; whiteId: string; blackId: string }[];
+  byeId: string | null;
+};
+
+export type TournamentFormat = "round_robin" | "swiss";
+export type TimeControlType = "blitz" | "rapid" | "classical";
+export type EventSettings = {
+  format: TournamentFormat;
+  /** Swiss only: how many rounds will be played. */
+  swissRounds: number | null;
+  /** Shown to players only; games are timed on physical clocks. */
+  timeType: TimeControlType | null;
+  timeMinutes: number | null;
+  timeIncrement: number;
+};
+
+/** Everything chosen on the setup page before a tournament is created. */
+export type TournamentSetup = {
+  name: string;
+  venue: string;
+  settings: EventSettings;
+  names: string[];
+};
+
+export const DEFAULT_SETTINGS: EventSettings = {
+  format: "round_robin",
+  swissRounds: null,
+  timeType: null,
+  timeMinutes: null,
+  timeIncrement: 0,
+};
+
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 128;
+export const SWISS_BYE_POINTS = 1;
 
 /** Human-readable labels for every final result value. */
 export const RESULT_LABELS: Record<Exclude<Result, null>, string> = {
@@ -139,7 +178,11 @@ const isBlackWin = (r: Result) => r === "0-1" || r === "forfeit-black";
  * alphabetically but share a place. Unfinished matches and matches that reference unknown
  * players are ignored. Players with no games appear with zeros.
  */
-export function standings(players: Player[], matches: RoundMatch[]): StandingsRow[] {
+export function standings(
+  players: Player[],
+  matches: RoundMatch[],
+  byes: RoundBye[] = [],
+): StandingsRow[] {
   const rows = new Map<string, StandingsRow>(
     players.map((player) => [
       player.id,
@@ -170,6 +213,11 @@ export function standings(players: Player[], matches: RoundMatch[]): StandingsRo
       w.points += 0.5;
       b.points += 0.5;
     }
+  }
+
+  for (const bye of byes) {
+    const row = rows.get(bye.playerId);
+    if (row) row.points += SWISS_BYE_POINTS;
   }
 
   // Pass 2: Sonneborn–Berger uses final points and skips forfeits.
@@ -217,6 +265,212 @@ export function currentRound(matches: RoundMatch[]): number | null {
     (earliest, m) => (!m.result && (earliest === null || m.round < earliest) ? m.round : earliest),
     null,
   );
+}
+
+/** Each player's points per round: win 1, draw 0.5, loss 0. Unfinished games have no entry. */
+export function pointsByRound(
+  matches: RoundMatch[],
+  byes: RoundBye[] = [],
+): Map<string, Map<number, number>> {
+  const table = new Map<string, Map<number, number>>();
+  const add = (playerId: string, round: number, points: number) => {
+    if (!table.has(playerId)) table.set(playerId, new Map());
+    table.get(playerId)!.set(round, points);
+  };
+  for (const m of matches) {
+    if (!m.result) continue;
+    const white = isWhiteWin(m.result) ? 1 : isBlackWin(m.result) ? 0 : 0.5;
+    add(m.whiteId, m.round, white);
+    add(m.blackId, m.round, 1 - white);
+  }
+  for (const bye of byes) add(bye.playerId, bye.round, SWISS_BYE_POINTS);
+  return table;
+}
+
+/** One name per line, trimmed, with blank lines ignored. */
+export function parsePlayerNames(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/\s+/g, " "))
+    .filter(Boolean);
+}
+
+/** The first name that appears twice, ignoring capitals, or null if all are different. */
+export function firstDuplicateName(names: string[]): string | null {
+  const seen = new Set<string>();
+  for (const name of names) {
+    const key = name.toLocaleLowerCase();
+    if (seen.has(key)) return name;
+    seen.add(key);
+  }
+  return null;
+}
+
+/** The most Swiss rounds a field can play without running out of new opponents. */
+export function maxSwissRounds(playerCount: number): number {
+  return Math.max(1, playerCount - 1);
+}
+
+/** A common starting point for a Swiss: log2(players) rounded up, plus one, within the limit. */
+export function suggestedSwissRounds(playerCount: number): number {
+  if (playerCount < 2) return 1;
+  return Math.min(maxSwissRounds(playerCount), Math.ceil(Math.log2(playerCount)) + 1);
+}
+
+/** How many games a tournament will have in total. */
+export function plannedGames(settings: EventSettings, playerCount: number): number {
+  if (settings.format === "swiss") {
+    return Math.floor(playerCount / 2) * (settings.swissRounds ?? 0);
+  }
+  return (playerCount * (playerCount - 1)) / 2;
+}
+
+/** Total rounds a tournament will have, given its format and number of players. */
+export function plannedRounds(settings: EventSettings, playerCount: number): number {
+  if (settings.format === "swiss") return settings.swissRounds ?? 0;
+  return playerCount < MIN_PLAYERS ? 0 : roundsCount(playerCount);
+}
+
+/** The next Swiss round that can be paired, or null if a game is open or all rounds are out. */
+export function nextSwissRound(
+  roundsPublished: number,
+  matches: RoundMatch[],
+  swissRounds: number | null,
+): number | null {
+  if (matches.some((m) => !m.result) || roundsPublished >= (swissRounds ?? 0)) return null;
+  return roundsPublished + 1;
+}
+
+const MAX_PAIRING_STEPS = 100_000;
+const MAX_FALLBACK_STEPS = 5_000;
+
+/**
+ * Pair the next Swiss round from the finished games. `matches` must not include games dropped
+ * because a player left. Players are ranked by points, then rating, then name, and paired
+ * within their score group, top half against bottom half, without repeating an opponent.
+ * When the field is odd, the lowest-ranked player who has not had a bye sits out.
+ *
+ * This is a simplified Swiss, not a certified FIDE Dutch pairing engine, so arbiters should
+ * review each round. Throws if no pairing without a repeat exists.
+ */
+export function pairSwissRound(
+  players: Player[],
+  matches: RoundMatch[],
+  byes: RoundBye[],
+): SwissRound {
+  const active = players.filter((p) => !p.left);
+  if (active.length < MIN_PLAYERS) throw new Error("At least 2 active players are required.");
+  if (matches.some((m) => !m.result)) {
+    throw new Error("Finish every game in the current round before pairing the next one.");
+  }
+
+  const points = new Map(standings(players, matches, byes).map((r) => [r.player.id, r.points]));
+  const scoreOf = (p: Player) => points.get(p.id) ?? 0;
+
+  const met = new Map<string, Set<string>>(active.map((p) => [p.id, new Set<string>()]));
+  const balance = new Map<string, number>();
+  const lastColor = new Map<string, "white" | "black">();
+  const byRound = [...matches].sort((a, b) => a.round - b.round);
+  for (const m of byRound) {
+    met.get(m.whiteId)?.add(m.blackId);
+    met.get(m.blackId)?.add(m.whiteId);
+    balance.set(m.whiteId, (balance.get(m.whiteId) ?? 0) + 1);
+    balance.set(m.blackId, (balance.get(m.blackId) ?? 0) - 1);
+    lastColor.set(m.whiteId, "white");
+    lastColor.set(m.blackId, "black");
+  }
+
+  const ranked = [...active].sort(
+    (a, b) =>
+      scoreOf(b) - scoreOf(a) ||
+      (b.rating ?? -1) - (a.rating ?? -1) ||
+      a.name.localeCompare(b.name) ||
+      a.id.localeCompare(b.id),
+  );
+
+  let steps = 0;
+  const solve = (pool: Player[]): [Player, Player][] | null => {
+    if (pool.length === 0) return [];
+    if (++steps > MAX_PAIRING_STEPS) return null;
+    const [first, ...rest] = pool;
+    const groupSize = pool.filter((p) => scoreOf(p) === scoreOf(first)).length;
+    const naturalOpponent = Math.floor(groupSize / 2);
+    const candidates = rest
+      .map((player, i) => ({ player, index: i + 1 }))
+      .filter(({ player }) => !met.get(first.id)?.has(player.id))
+      .sort(
+        (a, b) =>
+          Math.abs(scoreOf(first) - scoreOf(a.player)) -
+            Math.abs(scoreOf(first) - scoreOf(b.player)) ||
+          Math.abs(a.index - naturalOpponent) - Math.abs(b.index - naturalOpponent) ||
+          a.index - b.index,
+      );
+    for (const { player } of candidates) {
+      const tail = solve(rest.filter((p) => p !== player));
+      if (tail) return [[first, player], ...tail];
+    }
+    return null;
+  };
+
+  // When few new opponents remain, pair whoever has the fewest options first. This gives up
+  // some score grouping, but finds a legal round where the search above runs out of steps.
+  let fallbackSteps = 0;
+  const solveTight = (pool: Player[]): [Player, Player][] | null => {
+    if (pool.length === 0) return [];
+    if (++fallbackSteps > MAX_FALLBACK_STEPS) return null;
+    const options = pool.map((player) => ({
+      player,
+      opponents: pool.filter((q) => q !== player && !met.get(player.id)?.has(q.id)),
+    }));
+    if (options.some((o) => o.opponents.length === 0)) return null;
+    const tightest = options.reduce((a, b) => (b.opponents.length < a.opponents.length ? b : a));
+    const byCloseScore = [...tightest.opponents].sort(
+      (a, b) =>
+        Math.abs(scoreOf(tightest.player) - scoreOf(a)) -
+        Math.abs(scoreOf(tightest.player) - scoreOf(b)),
+    );
+    for (const opponent of byCloseScore) {
+      const tail = solveTight(pool.filter((p) => p !== tightest.player && p !== opponent));
+      if (tail) {
+        const pair = (
+          ranked.indexOf(tightest.player) < ranked.indexOf(opponent)
+            ? [tightest.player, opponent]
+            : [opponent, tightest.player]
+        ) as [Player, Player];
+        return [pair, ...tail];
+      }
+    }
+    return null;
+  };
+
+  const hadBye = new Set(byes.map((b) => b.playerId));
+  const byeCandidates: (Player | null)[] =
+    ranked.length % 2 === 0 ? [null] : [...ranked].reverse().filter((p) => !hadBye.has(p.id));
+
+  for (const bye of byeCandidates) {
+    const pool = ranked.filter((p) => p !== bye);
+    const pairs = solve(pool) ?? solveTight(pool);
+    if (!pairs) continue;
+    return {
+      byeId: bye?.id ?? null,
+      pairings: pairs.map(([higher, lower], index) => {
+        const higherBalance = balance.get(higher.id) ?? 0;
+        const lowerBalance = balance.get(lower.id) ?? 0;
+        let higherIsWhite = higherBalance < lowerBalance;
+        if (higherBalance === lowerBalance) {
+          const higherLast = lastColor.get(higher.id);
+          higherIsWhite =
+            higherLast === lastColor.get(lower.id) ? index % 2 === 0 : higherLast !== "white";
+        }
+        return {
+          board: index + 1,
+          whiteId: higherIsWhite ? higher.id : lower.id,
+          blackId: higherIsWhite ? lower.id : higher.id,
+        };
+      }),
+    };
+  }
+  throw new Error("No pairing without a repeat is possible for this round.");
 }
 
 /** The player's earliest unfinished match and their opponent, or null if none remain. */

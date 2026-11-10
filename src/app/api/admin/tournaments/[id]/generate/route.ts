@@ -1,11 +1,17 @@
-import { getDb } from "@/lib/db";
-import { generateRoundRobin, type Player } from "@/lib/tournament";
+import { getDb, loadTournament } from "@/lib/db";
+import {
+  generateRoundRobin,
+  maxSwissRounds,
+  pairSwissRound,
+  type Player,
+  type SwissRound,
+} from "@/lib/tournament";
 import { dbError, fail, isUuid, ok, requireAdmin, unexpected } from "../../../../_lib/http";
 
 /**
  * POST /api/admin/tournaments/[id]/generate
- * Builds the full round-robin schedule once and publishes it atomically.
- * The database function re-validates the schedule and locks registration.
+ * Round robin: builds the full schedule once. Swiss: pairs the next round from current scores.
+ * The database functions re-validate the pairings and lock registration.
  */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdmin();
@@ -16,6 +22,33 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
 
   try {
     const db = getDb();
+    const tournament = await loadTournament(id);
+    if (!tournament) return fail(404, "Tournament not found.");
+
+    if (tournament.settings.format === "swiss") {
+      const { players, matches, byes, settings, roundsPublished } = tournament;
+      if (roundsPublished === 0 && (settings.swissRounds ?? 0) > maxSwissRounds(players.length)) {
+        return fail(
+          400,
+          `${players.length} players can play at most ${maxSwissRounds(players.length)} Swiss rounds.`,
+        );
+      }
+      let paired: SwissRound;
+      try {
+        paired = pairSwissRound(players, matches, byes);
+      } catch (e) {
+        return fail(409, e instanceof Error ? e.message : "Could not pair this round.");
+      }
+      const { data: round, error: swissError } = await db.rpc("publish_swiss_round", {
+        p_tournament: id,
+        p_pairings: paired.pairings.map((p) => ({ white_id: p.whiteId, black_id: p.blackId })),
+        p_bye: paired.byeId,
+        p_editor: admin.adminId,
+      });
+      if (swissError) return dbError(swissError);
+      return ok({ message: `Round ${round} published with ${paired.pairings.length} boards.` });
+    }
+
     const { data: entries, error } = await db
       .from("entries")
       .select("player_id")

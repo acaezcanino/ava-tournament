@@ -1,8 +1,8 @@
 # AVA.uprb ♞
 
-A web app for running **in-person, single round-robin chess tournaments**: player registration,
-fixed round-robin pairings, manual result entry by organizers, live standings, a venue display for
-the playing hall (`/display`), and optional move (PGN) recording.
+A web app for running **in-person round-robin or Swiss chess tournaments**: player registration,
+pairings, a time control shown to players, manual result entry by organizers, live standings, and a
+venue display for the playing hall (`/display`).
 
 Built with **Next.js 16 + TypeScript**, with **Clerk** (sign-in) and **Supabase** (database) as
 optional services. Without them the app runs in **demo mode**: everything works in your browser,
@@ -34,13 +34,18 @@ Open http://localhost:3000. The public tournament page is `/` and the organizer 
 
 ## How the tournament works
 
-- **Round robin only**: for N players there are N×(N−1)/2 games; every pair meets exactly once.
+- **Choose the format before publishing pairings.**
+- **Round robin**: for N players there are N×(N−1)/2 games; every pair meets exactly once.
   Pairings are generated once (circle/Berger method) and never change based on scores.
+- **Swiss**: the organizer chooses the number of rounds, and each round is paired from current
+  scores once the previous round is finished. No two players meet twice. This is a simplified
+  Swiss, not a certified FIDE pairing engine, so arbiters should review each round.
 - **Scoring**: win = 1, draw = ½, loss = 0. Forfeits count as a win/loss.
-- **Odd number of players**: one player sits out each round (a bye) and gets **no** point.
+- **Odd number of players**: one player sits out each round. A round-robin bye gets **no** point.
+  A Swiss bye gets **1** point, at most once per player.
 - **Ranking**: points, then Sonneborn–Berger, then wins (provisional — publish your official
   tiebreak rules before the event).
-- Games are played on real boards. The online board is only for recording/replaying moves.
+- Games are played on real boards. Organizers enter only the final result.
 - Only allow-listed organizers (Clerk user IDs in `ADMIN_CLERK_USER_IDS`) can change official
   data, and only through server routes.
 

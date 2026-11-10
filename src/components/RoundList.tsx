@@ -1,27 +1,27 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import type { Player, RoundMatch } from "@/lib/tournament";
-import { MoveRecorder } from "./MoveRecorder";
-import { RESULT_NAME, byesForRound, nameLookup, roundNumbers } from "./shared";
+import type { Player, RoundBye, RoundMatch } from "@/lib/tournament";
+import { RESULT_NAME, byesForRound, nameLookup, roundNumbers, swissByesForRound } from "./shared";
 
 type Props = {
   players: Player[];
   matches: RoundMatch[];
+  swissByes?: RoundBye[];
   /** Optional extra controls rendered at the end of each match row (e.g. practice result picker). */
   renderActions?: (match: RoundMatch) => ReactNode;
   emptyMessage?: string;
 };
 
-/** Round-by-round pairings with a round filter, pending/completed badges, byes and move replay. */
+/** Round-by-round pairings with a round filter, pending/completed badges and byes. */
 export function RoundList({
   players,
   matches,
+  swissByes = [],
   renderActions,
-  emptyMessage = "No pairings yet. The organizer must publish the schedule.",
+  emptyMessage = "No pairings yet",
 }: Props) {
   const [roundFilter, setRoundFilter] = useState<number | "all">("all");
-  const [openMoveId, setOpenMoveId] = useState<string | null>(null);
 
   const lookup = nameLookup(players);
   const rounds = roundNumbers(matches);
@@ -53,7 +53,8 @@ export function RoundList({
         {visibleRounds.map((round) => {
           const roundMatches = matches.filter((m) => m.round === round);
           const finished = roundMatches.filter((m) => m.result).length;
-          const byes = byesForRound(players, matches, round);
+          const byes = byesForRound(players, matches, round, swissByes);
+          const pointByes = swissByesForRound(players, swissByes, round);
           return (
             <section key={round} className="roundGroup" aria-label={`Round ${round}`}>
               <div className="roundTitle">
@@ -63,55 +64,42 @@ export function RoundList({
                 </span>
               </div>
 
-              {roundMatches.map((m) => {
-                const open = openMoveId === m.id;
-                return (
-                  <div key={m.id} className={`matchRow ${m.result ? "isDone" : "isPending"}`}>
-                    <span className="boardNumber">#{m.board}</span>
-                    <div className="matchNames">
-                      <span>
-                        <b className="pieceBadge white" aria-hidden="true">
-                          ♔
-                        </b>
-                        <span className="srOnly">White:</span>
-                        {lookup(m.whiteId)}
-                      </span>
-                      <span>
-                        <b className="pieceBadge black" aria-hidden="true">
-                          ♚
-                        </b>
-                        <span className="srOnly">Black:</span>
-                        {lookup(m.blackId)}
-                      </span>
-                    </div>
-                    <div className="matchResult">{m.result ? RESULT_NAME[m.result] : ""}</div>
-                    <span className={`badge ${m.result ? "done" : "pending"}`}>
-                      {m.result ? "Completed" : "Pending"}
+              {roundMatches.map((m) => (
+                <div key={m.id} className={`matchRow ${m.result ? "isDone" : "isPending"}`}>
+                  <span className="boardNumber">#{m.board}</span>
+                  <div className="matchNames">
+                    <span>
+                      <b className="pieceBadge white" aria-hidden="true">
+                        ♔
+                      </b>
+                      <span className="srOnly">White:</span>
+                      {lookup(m.whiteId)}
                     </span>
-                    <button
-                      type="button"
-                      className="smallButton"
-                      aria-expanded={open}
-                      onClick={() => setOpenMoveId(open ? null : m.id)}
-                    >
-                      {open ? "Close" : "Moves"}
-                    </button>
-                    {renderActions?.(m)}
-                    {open && (
-                      <div className="movesWrap">
-                        <MoveRecorder initialPgn={m.pgn || ""} readOnly />
-                        {!m.pgn && (
-                          <p className="tiny muted">No moves were recorded for this game.</p>
-                        )}
-                      </div>
-                    )}
+                    <span>
+                      <b className="pieceBadge black" aria-hidden="true">
+                        ♚
+                      </b>
+                      <span className="srOnly">Black:</span>
+                      {lookup(m.blackId)}
+                    </span>
                   </div>
-                );
-              })}
+                  <div className="matchResult">{m.result ? RESULT_NAME[m.result] : ""}</div>
+                  <span className={`badge ${m.result ? "done" : "pending"}`}>
+                    {m.result ? "Completed" : "Pending"}
+                  </span>
+                  {renderActions?.(m)}
+                </div>
+              ))}
+
+              {pointByes.length > 0 && (
+                <p className="byeNote">
+                  Bye (1 point): <strong>{pointByes.map((p) => p.name).join(", ")}</strong>
+                </p>
+              )}
 
               {byes.length > 0 && (
                 <p className="byeNote">
-                  Bye (sits out, no point): <strong>{byes.map((p) => p.name).join(", ")}</strong>
+                  Bye: <strong>{byes.map((p) => p.name).join(", ")}</strong>
                 </p>
               )}
             </section>

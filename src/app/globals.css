@@ -180,10 +180,65 @@ code {
   color: #ffffff;
 }
 
+body:has(.landing) .nav {
+  border-bottom: 1px solid #ffffff;
+}
+
 .navActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+
+.createMenu {
+  position: relative;
+}
+
+.navCreate {
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #ffffff;
+  min-height: 38px;
+  padding: 8px 14px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.navCreate:hover {
+  background: var(--accent-hover);
+}
+
+.createMenuList {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  min-width: 190px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.createMenuList a {
+  padding: 12px 16px;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.createMenuList a:hover {
+  background: var(--surface-2);
+}
+
+@media (max-width: 560px) {
+  .createMenuList {
+    right: auto;
+    left: 0;
+  }
 }
 
 .brand {
@@ -680,11 +735,6 @@ footer {
   font-size: 0.78rem;
   padding: 7px !important;
   min-height: 36px !important;
-}
-
-.movesWrap {
-  flex-basis: 100%;
-  margin: 10px 0;
 }
 
 /* ---------- Tables ---------- */
@@ -1222,6 +1272,192 @@ tr:hover td {
   border-left: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+/* ---------- Results podium ---------- */
+
+.main:has(.results) {
+  max-width: none;
+  padding: 0;
+}
+
+.seeResults {
+  margin-top: 12px;
+}
+
+.results {
+  position: relative;
+  overflow: hidden;
+  min-height: calc(100vh - 80px);
+  padding: 32px 16px 40px;
+  background: var(--nav-bg);
+  color: #dbe5f7;
+  text-align: center;
+}
+
+.results h1 {
+  position: relative;
+  margin-bottom: 24px;
+  color: #f5b72e;
+  font-size: clamp(2rem, 4.5vw, 3.2rem);
+  font-weight: 400;
+}
+
+.podium {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  align-items: end;
+  gap: 24px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.spot1 {
+  order: 2;
+}
+
+.spot2 {
+  order: 1;
+}
+
+.spot3 {
+  order: 3;
+}
+
+.trophy {
+  display: block;
+  width: min(100%, 210px);
+  margin: 0 auto 12px;
+}
+
+.spot1 .trophy {
+  width: min(100%, 320px);
+}
+
+.spot3 .trophy {
+  width: min(100%, 180px);
+}
+
+.podiumSpot h2 {
+  margin-bottom: 12px;
+  color: #ffffff;
+  font-size: 1.5rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.spot1 h2 {
+  font-size: 2rem;
+}
+
+.podiumSpot dl {
+  max-width: 240px;
+  margin: 0 auto;
+}
+
+.podiumSpot dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 0;
+}
+
+.podiumSpot dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.spot1 dl {
+  max-width: 280px;
+  font-size: 1.2rem;
+}
+
+.resultsLink {
+  position: relative;
+  z-index: 3;
+  display: inline-block;
+  margin-top: 28px;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti span,
+.ribbon {
+  position: absolute;
+  animation: confettiFall linear infinite;
+}
+
+.confetti span {
+  top: -20px;
+  width: 10px;
+  height: 10px;
+}
+
+.ribbon {
+  top: -220px;
+  width: 40px;
+  height: 200px;
+  animation-duration: 11s;
+}
+
+@keyframes confettiFall {
+  to {
+    transform: translateY(calc(100vh + 260px)) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+}
+
+.resultsOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: auto;
+  background: var(--nav-bg);
+}
+
+.resultsOverlay .demoBanner {
+  margin: 0;
+  border-radius: 0;
+}
+
+.resultsClose {
+  position: absolute;
+  top: 72px;
+  right: 16px;
+  z-index: 3;
+}
+
+@media (max-width: 720px) {
+  .podium {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .spot1 {
+    order: 1;
+  }
+
+  .spot2 {
+    order: 2;
+  }
+
+  .spot1 .trophy {
+    width: min(100%, 240px);
+  }
+}
+
 /* ---------- Venue display ---------- */
 
 .hall {
@@ -1323,7 +1559,6 @@ tr:hover td {
 }
 
 .railCard ul,
-.hallStandings,
 .upNext {
   list-style: none;
   margin: 0;
@@ -1350,7 +1585,7 @@ tr:hover td {
 
 .hallGrid {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -1504,21 +1739,43 @@ tr:hover td {
   margin: 0;
 }
 
-.hallStandings li {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 1.15rem;
+.scoreboard table {
+  font-size: 1.1rem;
 }
 
-.hallStandings li:last-child {
+.scoreboard th {
+  padding: 8px 4px;
+  font-size: 0.85rem;
+}
+
+.scoreboard td {
+  padding: 8px 4px;
+}
+
+.scoreboard tr:last-child td {
   border-bottom: 0;
 }
 
+.scoreboard .scoreName {
+  width: 100%;
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.scoreboard .roundCell {
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.scoreboard .scoreTotal {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
 .rank {
-  flex: 0 0 38px;
+  width: 32px;
   height: 32px;
   display: grid;
   place-items: center;
@@ -1539,18 +1796,185 @@ tr:hover td {
   background: #e9a15b;
 }
 
-.standingName {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.scoreRound {
+  max-width: 220px;
 }
 
-.hallStandings strong {
-  flex-shrink: 0;
-  color: var(--accent-text);
-  font-variant-numeric: tabular-nums;
+.scoreList {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.scoreRow {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) auto minmax(0, 1fr) 120px;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.scoreBoard {
+  color: var(--text-soft);
+  font-size: 0.85rem;
+}
+
+.scoreWhite {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.scoreBlack {
+  overflow-wrap: anywhere;
+}
+
+.scoreButtons {
+  display: flex;
+  gap: 6px;
+}
+
+.scoreButtons .button {
+  min-width: 68px;
+  padding: 10px 8px;
+  font-size: 1rem;
+}
+
+.setupSection {
+  margin: 16px 0 0;
+}
+
+.systemPicker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.systemCard {
+  min-height: 72px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.systemCard:hover {
+  border-color: var(--accent);
+}
+
+.systemCard[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.countHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.card .countHead label,
+.card .randomizeToggle {
+  margin: 0;
+}
+
+.countHead h3 {
+  margin: 0;
+}
+
+.countControls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.card .countControls input[type="range"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--accent);
+}
+
+.card .countControls input[type="number"] {
+  flex: 0 0 88px;
+  width: 88px;
+}
+
+.card .randomizeToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card .randomizeToggle input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.nameSlots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.setupMessage {
+  margin: 14px 0 0;
+}
+
+.setupSubmit {
+  position: sticky;
+  bottom: 0;
+  margin: 18px -22px -22px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 10px 10px;
+  background: var(--surface);
+}
+
+.setupSubmit .button {
+  width: 100%;
+}
+
+.setupSummary {
+  margin: 14px 0;
+}
+
+@media (max-width: 760px) {
+  .scoreRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .scoreBoard,
+  .scoreButtons,
+  .scoreRow .resultSelect {
+    grid-column: 1 / -1;
+  }
+
+  .scoreWhite {
+    text-align: left;
+  }
+
+  .scoreButtons .button {
+    flex: 1;
+  }
 }
 
 .upNext {

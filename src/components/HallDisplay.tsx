@@ -1,16 +1,32 @@
+import Link from "next/link";
 import type { TournamentData } from "@/lib/db";
 import {
   currentRound,
+  plannedRounds,
+  pointsByRound,
   standings,
   type Player,
   type Result,
   type RoundMatch,
 } from "@/lib/tournament";
-import { LeftBadge, RESULT_NAME, byesForRound, nameLookup, roundNumbers } from "./shared";
+import {
+  LeftBadge,
+  RESULT_NAME,
+  byesForRound,
+  formatSummary,
+  nameLookup,
+  roundNumbers,
+  swissByesForRound,
+  timeControlLabel,
+} from "./shared";
 
 const RAIL_ROUNDS = 5;
 const RAIL_BOARDS = 6;
-const STANDINGS_SHOWN = 12;
+const STANDINGS_SHOWN = 24;
+const SCORE_COLUMNS = 10;
+
+const cellPoints = (points: number | undefined) =>
+  points === undefined ? "" : points === 0.5 ? "½" : String(points);
 
 type Score = { label: string; tone: "win" | "loss" | "draw" };
 
@@ -145,26 +161,45 @@ export function HallDisplay({ tournament }: { tournament: TournamentData }) {
 
   const nameOf = nameLookup(players);
   const playerById = new Map(players.map((p) => [p.id, p]));
-  const rows = standings(players, matches);
+  const { settings, byes: roundByes, roundsPublished } = tournament;
+  const rows = standings(players, matches, roundByes);
+  const totalRounds = plannedRounds(settings, players.length);
+  const moreRoundsToCome = settings.format === "swiss" && roundsPublished < totalRounds;
+  const timeLabel = timeControlLabel(settings);
   const pointsById = new Map(rows.map((r) => [r.player.id, r.points]));
   const inRound = (round: number | undefined | null) => matches.filter((m) => m.round === round);
 
   const boards = inRound(shownRound);
   const concluded = boards.filter((m) => m.result).length;
   const inPlay = boards.length - concluded;
-  const byes = shownRound === null ? [] : byesForRound(players, matches, shownRound);
+  const byes = shownRound === null ? [] : byesForRound(players, matches, shownRound, roundByes);
+  const pointByes = shownRound === null ? [] : swissByesForRound(players, roundByes, shownRound);
   const finishedGames = matches.filter((m) => m.result).length;
   const percent = matches.length ? Math.round((finishedGames / matches.length) * 100) : 0;
 
+  const scores = pointsByRound(matches, roundByes);
+  const lastColumn = Math.max(shownRound ?? 0, Math.min(roundsPublished, SCORE_COLUMNS));
+  const firstColumn = Math.max(1, lastColumn - SCORE_COLUMNS + 1);
+  const scoreColumns = Array.from(
+    { length: Math.max(0, lastColumn - firstColumn + 1) },
+    (_, i) => firstColumn + i,
+  );
+
   let title = "Pairings not published yet";
-  if (current !== null) title = `Round ${current} of ${rounds.length}`;
+  if (current !== null) title = `Round ${current} of ${totalRounds}`;
+  else if (moreRoundsToCome && rounds.length > 0) title = `Round ${roundsPublished} finished`;
   else if (rounds.length > 0) title = "All rounds finished";
+
+  let boardsHeading = "Current pairings";
+  if (current === null && shownRound !== null) {
+    boardsHeading = moreRoundsToCome ? "Latest round" : "Final round";
+  }
 
   return (
     <div className="hall">
       {tournament.demo && (
         <div className="demoBanner">
-          <strong>Preview only.</strong> This is sample data, not a live tournament.
+          <strong>Preview only</strong>
         </div>
       )}
 
@@ -172,7 +207,11 @@ export function HallDisplay({ tournament }: { tournament: TournamentData }) {
         <div className="hallTitle">
           <p>
             {tournament.name}
-            {tournament.venue ? ` · ${tournament.venue}` : ""} · Round robin
+            {tournament.venue ? ` · ${tournament.venue}` : ""}
+          </p>
+          <p>
+            {formatSummary(settings, players.length)}
+            {timeLabel ? ` · ${timeLabel}` : ""}
           </p>
           <h1>
             {title}
@@ -182,6 +221,11 @@ export function HallDisplay({ tournament }: { tournament: TournamentData }) {
               </span>
             )}
           </h1>
+          {tournament.status === "completed" && (
+            <Link className="button seeResults" href="/results">
+              See results
+            </Link>
+          )}
         </div>
 
         {rounds.length > 0 && (
@@ -204,42 +248,58 @@ export function HallDisplay({ tournament }: { tournament: TournamentData }) {
 
       <div className="hallGrid">
         <section className="hallBoards">
-          <h2>{current === null ? "Final round" : "Current pairings"}</h2>
-          {boards.length === 0 ? (
-            <p className="muted">Pairings will appear here when the organizer publishes them.</p>
-          ) : (
-            boards.map((m) => (
-              <BoardTile key={m.id} match={m} playerById={playerById} pointsById={pointsById} />
-            ))
+          {boards.length > 0 && <h2>{boardsHeading}</h2>}
+          {boards.map((m) => (
+            <BoardTile key={m.id} match={m} playerById={playerById} pointsById={pointsById} />
+          ))}
+          {pointByes.length > 0 && (
+            <p className="byeNote">Bye (1 point): {pointByes.map((p) => p.name).join(", ")}</p>
           )}
-          {byes.length > 0 && (
-            <p className="byeNote">
-              Bye (sits out, no point): {byes.map((p) => p.name).join(", ")}
-            </p>
-          )}
+          {byes.length > 0 && <p className="byeNote">Bye: {byes.map((p) => p.name).join(", ")}</p>}
         </section>
 
         <aside className="hallSide">
           <section className="hallCard">
             <h2>Standings</h2>
-            <ol className="hallStandings">
-              {rows.slice(0, STANDINGS_SHOWN).map((r) => (
-                <li key={r.player.id}>
-                  <span className={`rank${r.place <= 3 ? ` rank${r.place}` : ""}`}>#{r.place}</span>
-                  <span className="standingName">
-                    {r.player.name}
-                    {r.player.left && <LeftBadge />}
-                  </span>
-                  <strong>{pts(r.points)}</strong>
-                </li>
-              ))}
-            </ol>
-            {rows.length > STANDINGS_SHOWN && (
-              <p className="tiny muted">+{rows.length - STANDINGS_SHOWN} more players</p>
-            )}
-            <p className="tiny muted">
-              Ranked by points, then Sonneborn–Berger, then wins (provisional).
-            </p>
+            <div className="scoreboard">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Player</th>
+                    {scoreColumns.map((round) => (
+                      <th key={round} scope="col" className="roundCell">
+                        R{round}
+                      </th>
+                    ))}
+                    <th scope="col" className="roundCell">
+                      Pts
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.slice(0, STANDINGS_SHOWN).map((r) => (
+                    <tr key={r.player.id}>
+                      <td>
+                        <span className={`rank${r.place <= 3 ? ` rank${r.place}` : ""}`}>
+                          {r.place}
+                        </span>
+                      </td>
+                      <td className="scoreName">
+                        {r.player.name}
+                        {r.player.left && <LeftBadge />}
+                      </td>
+                      {scoreColumns.map((round) => (
+                        <td key={round} className="roundCell">
+                          {cellPoints(scores.get(r.player.id)?.get(round))}
+                        </td>
+                      ))}
+                      <td className="roundCell scoreTotal">{r.points}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
 
           {nextRound !== undefined && (
@@ -261,7 +321,6 @@ export function HallDisplay({ tournament }: { tournament: TournamentData }) {
       </div>
 
       <div className="hallFooter">
-        <span>Results are entered by the organizer. This screen refreshes every 30 seconds.</span>
         <div className="hallProgress">
           <span>
             {finishedGames} of {matches.length} games finished

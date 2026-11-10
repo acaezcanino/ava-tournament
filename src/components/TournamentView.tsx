@@ -1,12 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SignInButton, useAuth } from "@clerk/nextjs";
 import type { TournamentData } from "@/lib/db";
-import { standings, nextOpponent, type Result } from "@/lib/tournament";
+import { standings, nextOpponent, plannedRounds, type Result } from "@/lib/tournament";
 import { RoundList } from "./RoundList";
-import { LeftBadge, StandingsTable, byesForRound, roundNumbers } from "./shared";
+import {
+  LeftBadge,
+  StandingsTable,
+  byesForRound,
+  formatSummary,
+  roundNumbers,
+  timeControlLabel,
+} from "./shared";
 
 export type Tab = "pairings" | "standings" | "players";
 
@@ -17,14 +25,6 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 /* ---------- Registration (Clerk hooks only run when auth is configured) ---------- */
-
-function Registration({ tournamentId, enabled }: { tournamentId: string; enabled: boolean }) {
-  return enabled ? (
-    <RegisteredJoin id={tournamentId} />
-  ) : (
-    <span className="muted">Registration is available after Clerk + Supabase configuration.</span>
-  );
-}
 
 function RegisteredJoin({ id }: { id: string }) {
   const { isSignedIn } = useAuth();
@@ -91,31 +91,40 @@ export function TournamentView({
     [initial.demo, initial.matches, practice],
   );
 
-  const rows = useMemo(() => standings(players, matches), [players, matches]);
+  const { settings, byes, roundsPublished } = initial;
+  const rows = useMemo(() => standings(players, matches, byes), [players, matches, byes]);
+  const totalRounds = plannedRounds(settings, players.length);
+  const moreRoundsToCome = settings.format === "swiss" && roundsPublished < totalRounds;
+  const timeLabel = timeControlLabel(settings);
   const rounds = roundNumbers(matches);
   const completed = matches.filter((m) => m.result).length;
-  const allComplete = matches.length > 0 && completed === matches.length;
+  const allComplete = matches.length > 0 && completed === matches.length && !moreRoundsToCome;
 
   const current = players.find((p) => p.id === selectedPlayer);
   const next = current ? nextOpponent(current.id, matches, players) : null;
   const byeRounds = current
-    ? rounds.filter((r) => byesForRound(players, matches, r).some((p) => p.id === current.id))
+    ? rounds.filter((r) => byesForRound(players, matches, r, byes).some((p) => p.id === current.id))
     : [];
+  const pointByeRounds = byes.filter((b) => b.playerId === current?.id).map((b) => b.round);
 
   return (
     <section className="event">
       <div className="eventHeading">
         <div>
-          <div className="eyebrow">
-            {initial.demo
-              ? "Illustrative data · Not a live event"
-              : `Tournament · ${initial.status}`}
-          </div>
           <h2>{initial.name}</h2>
           <p>
             {initial.venue}
             {initial.startsAt ? ` · ${new Date(initial.startsAt).toLocaleDateString()}` : ""}
           </p>
+          <p>
+            {formatSummary(settings, players.length)}
+            {timeLabel ? ` · ${timeLabel}` : ""}
+          </p>
+          {initial.status === "completed" && (
+            <Link className="button seeResults" href="/results">
+              See results
+            </Link>
+          )}
         </div>
         <div className="stats">
           <div>
@@ -123,7 +132,7 @@ export function TournamentView({
             <span>Players</span>
           </div>
           <div>
-            <strong>{rounds.length}</strong>
+            <strong>{totalRounds}</strong>
             <span>Rounds</span>
           </div>
           <div>
@@ -135,23 +144,16 @@ export function TournamentView({
         </div>
       </div>
 
-      {initial.demo ? (
+      {initial.demo && (
         <div className="demoBanner">
-          <strong>Preview only:</strong> Practice with results below. Changes stay in this browser
-          session and are not saved to the database.
-        </div>
-      ) : (
-        <div className="notice">
-          Public results are entered by the organizer after over-the-board play. Refresh to see
-          newly confirmed results.
+          <strong>Preview only</strong>
         </div>
       )}
 
       <div className="split">
         <div className="panel">
           <div className="panelHead">
-            <h3>Follow a player</h3>
-            <span>Next pairing</span>
+            <h3>Find a player</h3>
           </div>
           <select
             value={selectedPlayer}
@@ -184,24 +186,26 @@ export function TournamentView({
                   ? "Left the tournament"
                   : allComplete
                     ? "Tournament complete"
-                    : "No scheduled match"}
+                    : moreRoundsToCome
+                      ? "Next round not paired yet"
+                      : "No scheduled match"}
               </strong>
             </div>
           )}
+          {pointByeRounds.length > 0 && (
+            <p className="byeNote">Bye (1 point) in round {pointByeRounds.join(", ")}.</p>
+          )}
           {byeRounds.length > 0 && (
             <p className="byeNote">
-              Bye (sits out, no point) in round{byeRounds.length > 1 ? "s" : ""}{" "}
-              {byeRounds.join(", ")}.
+              Bye in round{byeRounds.length > 1 ? "s" : ""} {byeRounds.join(", ")}.
             </p>
           )}
 
-          <div className="registration">
-            <h4>Playing in this tournament?</h4>
-            <Registration
-              tournamentId={initial.id}
-              enabled={!initial.demo && registrationEnabled}
-            />
-          </div>
+          {!initial.demo && registrationEnabled && initial.status === "registration" && (
+            <div className="registration">
+              <RegisteredJoin id={initial.id} />
+            </div>
+          )}
         </div>
 
         <div className="panel mainPanel">
@@ -227,6 +231,7 @@ export function TournamentView({
               <RoundList
                 players={players}
                 matches={matches}
+                swissByes={byes}
                 renderActions={
                   initial.demo
                     ? (m) => (
