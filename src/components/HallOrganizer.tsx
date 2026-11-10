@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
-import { parsePoints, resultFromPoints } from "@/lib/tournament";
+import { parsePoints, resultFromPoints, type Result } from "@/lib/tournament";
 import { leaveConfirmMessage } from "./shared";
 
 /** Posts to an organizer route, then refreshes the display. The server checks permission. */
@@ -53,12 +53,15 @@ export function BoardPointsEntry({
   blackName,
   white,
   black,
+  correcting,
 }: {
   matchId: string;
   whiteName: string;
   blackName: string;
   white: ReactNode;
   black: ReactNode;
+  /** Set when replacing a saved result rather than entering the first one. */
+  correcting?: { current: Exclude<Result, null>; laterRounds: boolean; onDone: () => void };
 }) {
   const { busy, run } = useOrganizerAction();
   const [whiteText, setWhiteText] = useState("");
@@ -80,13 +83,21 @@ export function BoardPointsEntry({
     if (whitePoints === null || blackPoints === null) return;
     const result = resultFromPoints(whitePoints, blackPoints);
     if (!result) return;
+    if (correcting?.current === result) {
+      correcting.onDone();
+      return;
+    }
 
     committing.current = true;
     const summary = `${whiteName} ${whitePoints} – ${blackPoints} ${blackName}`;
+    const question = correcting
+      ? `Change result? ${summary}${correcting.laterRounds ? ". Later pairings will not change." : ""}`
+      : `Confirm result? ${summary}`;
+    const route = correcting ? "correct" : "result";
     const saved =
-      window.confirm(`Confirm result? ${summary}`) &&
-      (await run(`/api/admin/matches/${matchId}/result`, { result }));
-    if (!saved) {
+      window.confirm(question) && (await run(`/api/admin/matches/${matchId}/${route}`, { result }));
+    if (saved) correcting?.onDone();
+    else {
       setWhiteText("");
       setBlackText("");
     }
@@ -114,6 +125,7 @@ export function BoardPointsEntry({
           placeholder="–"
           aria-label={`${whiteName} points`}
           aria-invalid={invalid(whiteText)}
+          autoFocus={Boolean(correcting)}
           disabled={busy}
           value={whiteText}
           onChange={(e) => type(e.target.value, setWhiteText, setBlackText)}
@@ -134,7 +146,69 @@ export function BoardPointsEntry({
           onKeyDown={onKeyDown}
         />
       </div>
+      {correcting && (
+        <button type="button" className="tileEdit" onClick={correcting.onDone}>
+          Cancel
+        </button>
+      )}
     </div>
+  );
+}
+
+/** A finished board with an Edit link that reopens the typed points. */
+export function CorrectableBoard({
+  matchId,
+  board,
+  current,
+  laterRounds,
+  whiteName,
+  blackName,
+  white,
+  black,
+  lines,
+  status,
+}: {
+  matchId: string;
+  board: number;
+  current: Exclude<Result, null>;
+  laterRounds: boolean;
+  whiteName: string;
+  blackName: string;
+  white: ReactNode;
+  black: ReactNode;
+  lines: ReactNode;
+  status: string;
+}) {
+  const [editing, setEditing] = useState(false);
+
+  if (editing) {
+    return (
+      <BoardPointsEntry
+        matchId={matchId}
+        whiteName={whiteName}
+        blackName={blackName}
+        white={white}
+        black={black}
+        correcting={{ current, laterRounds, onDone: () => setEditing(false) }}
+      />
+    );
+  }
+
+  return (
+    <>
+      {lines}
+      <div className="tileStatus tileStatusRow">
+        <span>{status}</span>
+        <button
+          type="button"
+          className="tileEdit"
+          aria-label={`Edit result for board ${board}`}
+          onClick={() => setEditing(true)}
+        >
+          Edit
+        </button>
+      </div>
+    </>
   );
 }
 

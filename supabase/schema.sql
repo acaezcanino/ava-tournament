@@ -141,6 +141,9 @@ create table if not exists public.tournament_audit (
   created_at timestamptz not null default now()
 );
 
+-- Set on audit rows that replaced an earlier result.
+alter table public.result_audit add column if not exists previous_result text;
+
 -- Widens the allowed actions on databases created before these actions existed.
 alter table public.tournament_audit drop constraint if exists tournament_audit_action_check;
 alter table public.tournament_audit add constraint tournament_audit_action_check
@@ -617,7 +620,40 @@ begin
 end;
 $$;
 
+-- Replace a saved result. Pairings never change, and the old result stays in the audit log.
+create or replace function public.correct_match(p_match uuid, p_result text, p_editor text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  tid uuid;
+  old_result text;
+  current_status text;
+begin
+  if p_result not in ('1-0', '0-1', '1/2-1/2', 'forfeit-white', 'forfeit-black') then
+    raise exception 'Invalid result';
+  end if;
+  if p_editor is null or length(p_editor) < 3 then raise exception 'Invalid admin'; end if;
+  select tournament_id into tid from public.matches where id = p_match;
+  if not found then raise exception 'Match not found' using errcode = 'AV404'; end if;
+  select status into current_status from public.tournaments where id = tid for update;
+  if current_status not in ('active', 'completed') then
+    raise exception 'Results in this tournament cannot be corrected' using errcode = 'AV409';
+  end if;
+  select result into old_result from public.matches where id = p_match;
+  if old_result is null then
+    raise exception 'This game has no result to correct' using errcode = 'AV409';
+  end if;
+  if old_result = p_result then
+    raise exception 'That is already the result' using errcode = 'AV409';
+  end if;
+  update public.matches set result = p_result where id = p_match;
+  insert into public.result_audit (match_id, result, edited_by, previous_result)
+    values (p_match, p_result, p_editor, old_result);
+end;
+$$;
+
 -- Only the server (service_role) may call these functions.
+revoke all on function public.correct_match(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.correct_match(uuid, text, text) to service_role;
 revoke all on function public.create_tournament(text, text, text, int, text, int, int, jsonb, text) from public, anon, authenticated;
 revoke all on function public.discard_tournament(uuid, text) from public, anon, authenticated;
 grant execute on function public.create_tournament(text, text, text, int, text, int, int, jsonb, text) to service_role;

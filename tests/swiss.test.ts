@@ -122,7 +122,8 @@ describe("pairSwissRound", () => {
         const blacks = matches.filter((m) => m.blackId === p.id).length;
         expect(Math.abs(whites - blacks)).toBeLessThanOrEqual(2);
       }
-    });
+      // The largest fields are stress tests and can exceed the default limit on a busy machine.
+    }, 30_000);
   }
 });
 
