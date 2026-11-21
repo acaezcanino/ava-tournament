@@ -1,4 +1,4 @@
-# Chess Round — Claude Code operating instructions
+# AVA.uprb — Claude Code operating instructions
 
 You are contributing to a **real, in-person chess tournament app that runs round-robin or Swiss events**. These are project rules, not suggestions.
 
@@ -22,9 +22,9 @@ You are contributing to a **real, in-person chess tournament app that runs round
 - Data: Supabase Postgres, server-only service role client, database RLS on every table. SQL schema/functions are in `supabase/schema.sql`.
 - Public UI: `src/components/TournamentView.tsx`.
 - Organizer UI: signed-in admins get score buttons, round controls and a right-click Mark as left on the venue display (`src/components/HallDisplay.tsx`, `src/components/HallOrganizer.tsx`). Creating a tournament is at `src/app/create`. Server-side permission gate in `src/lib/permissions.ts`.
-- PGN: `src/components/MoveRecorder.tsx` and `chess.js` for legal move validation. Underpromotion is supported.
-- Admin match results: `POST /api/admin/matches/[id]/result`; finalization is atomic in Postgres.
-- Pairing generator: `src/lib/tournament.ts` and tests in `tests/tournament.test.ts`.
+- PGN: `chess.js` validates an optional PGN sent with a result. The move recorder component (`src/components/MoveRecorder.tsx`) is currently unused.
+- Admin match results: `POST /api/admin/matches/[id]/result` records a result and `POST /api/admin/matches/[id]/correct` replaces one; both are atomic and audited in Postgres.
+- Pairing generator: `src/lib/tournament.ts`, with tests in `tests/` (round robin, Swiss, standings, withdrawals).
 
 ## Before changing code
 

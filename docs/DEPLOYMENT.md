@@ -27,7 +27,7 @@ This guide takes you from "demo only" to a live tournament site. Do one step at 
      2. If yes, export each table first: Table Editor, open the table, then **Export** to CSV. You can also check **Database, Backups**.
      3. When you are sure, open **SQL Editor, New query**, paste the whole contents of `supabase/reset_old_prototype.sql`, and click **Run**. It permanently deletes the old tables, policies and functions (`is_admin`, `set_player_pin`, `member_login`). There is no undo.
 5. Open **SQL Editor, New query**, paste the whole contents of `supabase/schema.sql`, and click **Run**. You should see "Success". It is safe to run again later.
-6. Check it worked: open **Table Editor**. You should see `tournaments`, `players`, `entries`, `matches`, `result_audit`, each marked with RLS enabled.
+6. Check it worked: open **Table Editor**. You should see `tournaments`, `players`, `entries`, `matches`, `round_byes` and the audit tables (`result_audit`, `player_audit`, `tournament_audit`), each marked with RLS enabled.
 7. Get your keys: **Project Settings, API** (or "API Keys" in newer dashboards).
    - **Project URL** (looks like `https://abcd1234.supabase.co`) is your `SUPABASE_URL`.
    - The **service_role** key (labelled "secret" in newer dashboards) is your `SUPABASE_SERVICE_ROLE_KEY`.
@@ -48,7 +48,7 @@ This guide takes you from "demo only" to a live tournament site. Do one step at 
    1. Finish Part C and run the site locally, then sign up on it with the account you will use as admin. (If you prefer, sign up later and come back to this step.)
    2. In the Clerk dashboard open **Users** and click your user.
    3. Copy the **User ID** (starts with `user_`).
-5. `ADMIN_CLERK_USER_IDS` is a comma-separated list, for example `user_abc123,user_def456`. Only people in this list can open `/admin` or submit official results. Add only people you fully trust.
+5. `ADMIN_CLERK_USER_IDS` is a comma-separated list, for example `user_abc123,user_def456`. Only people in this list can create tournaments or enter and correct official results. Add only people you fully trust.
 6. Later, after Vercel gives you a domain (Part D), check in Clerk under **Domains** or **Paths** that your Vercel domain is allowed. Development instances work on `localhost`.
 
 ---
@@ -92,11 +92,10 @@ Go through these on the deployed site.
 
 - [ ] Home page loads. If Supabase or Clerk is not configured, it shows the demo banner (fictional data).
 - [ ] After configuring everything, the demo banner is gone and the page shows live data.
-- [ ] Signed out, you cannot open `/admin` and visiting it does not show the console.
-- [ ] Signed in as an admin, `/admin` opens. Signed in as a non-admin, it does not.
-- [ ] Create a tournament in `/admin`. Add at least 4 players (optionally with a rating). Removing a player works while registration is open.
-- [ ] Press **Generate all pairings**. 8 players give 28 games over 7 rounds; 7 players give 21 games with one bye per round. Players can no longer be removed.
-- [ ] Enter a result (with or without PGN). Standings update; entering the same match again is refused.
+- [ ] Signed out, `/display` shows no score boxes or organizer buttons, and **Create** shows "Admin account required".
+- [ ] Signed in as an admin, **Create** opens the setup page and `/display` shows score boxes. Signed in as a non-admin, neither appears.
+- [ ] Create a round robin with 8 players: **Create bracket** publishes 28 games over 7 rounds. With 7 players there are 21 games and one bye per round.
+- [ ] Type a result on `/display`. Standings update, and **Edit** on the finished board can correct it.
 - [ ] A signed-out visitor can open `/t/<tournament-id>` and `/api/tournaments/<tournament-id>` (public read, no secrets), but cannot post results (the API returns 403).
 - [ ] In Supabase Table Editor, `result_audit` has a row for each result with the admin's user ID.
 - [ ] `.env.local` is not in git, and the service_role key is not in the repository or browser bundle.
@@ -106,14 +105,14 @@ Go through these on the deployed site.
 
 ## API error codes (for developers)
 
-| Status | Meaning                                                                         |
-| ------ | ------------------------------------------------------------------------------- |
-| 400    | Invalid input (message explains which field)                                    |
-| 401    | Not signed in (public registration)                                             |
-| 403    | Not an admin (admin routes)                                                     |
-| 404    | Tournament, player or match not found                                           |
-| 409    | Conflict: registration closed or full, pairings locked, match already finalized |
-| 503    | Supabase or Clerk is not configured                                             |
+| Status | Meaning                                                                    |
+| ------ | -------------------------------------------------------------------------- |
+| 400    | Invalid input (message explains which field)                               |
+| 401    | Not signed in (public registration)                                        |
+| 403    | Not an admin (admin routes)                                                |
+| 404    | Tournament, player or match not found                                      |
+| 409    | Conflict: another tournament open, pairings locked, result already entered |
+| 503    | Supabase or Clerk is not configured                                        |
 
 ## Two-person Git workflow
 
