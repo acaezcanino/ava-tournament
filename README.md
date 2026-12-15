@@ -31,21 +31,34 @@ It is built for chess clubs and student organizations running over-the-board eve
 
 ## Screenshots
 
-The screenshots below show the app running in demo mode with sample players, so no account or database is needed to reproduce them.
-
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="Home page with the AVA.uprb logo over a chessboard background" width="900" />
+  <img src="docs/screenshots/home-signed-in.png" alt="Home page with the AVA.uprb logo over a chessboard background, signed in as an organizer" width="900" />
 </p>
 
-<p align="center"><em>Venue display shown on the hall screen: round progress, current boards, points per round and the next round's pairings.</em></p>
+<p align="center"><em>Creating a Swiss tournament: 10 players, 5 rounds, rapid time control. The match and round counts update as you type.</em></p>
+<p align="center">
+  <img src="docs/screenshots/create-swiss-filled.png" alt="Swiss tournament setup form filled in with a name, venue, 10 players, 5 rounds and a rapid time control" width="900" />
+</p>
+
+<p align="center"><em>Venue display for the hall screen: round progress, current boards, points per round and the next round's pairings. Shown in demo mode with sample players.</em></p>
 <p align="center">
   <img src="docs/screenshots/venue-display.png" alt="Venue display with round cards, board tiles, a points-by-round standings table and up-next pairings" width="900" />
 </p>
 
-<p align="center"><em>Creating a Swiss tournament: the match and round counts update as the player count changes.</em></p>
+<details>
+<summary>More screenshots</summary>
+
+<p align="center"><em>The empty Swiss setup form, with a suggested number of rounds for 8 players.</em></p>
 <p align="center">
-  <img src="docs/screenshots/create-swiss.png" alt="Swiss tournament setup form with player count slider, rounds, time control and one name field per player" width="900" />
+  <img src="docs/screenshots/create-swiss-empty.png" alt="Empty Swiss setup form with 8 player fields and Create bracket disabled" width="900" />
 </p>
+
+<p align="center"><em>Only one tournament can be open at a time, so the create page points back to the event in progress.</em></p>
+<p align="center">
+  <img src="docs/screenshots/create-tournament-open.png" alt="Create page showing that AVA Tournament is still open, with a button to the venue display" width="900" />
+</p>
+
+</details>
 
 ## Key features
 
