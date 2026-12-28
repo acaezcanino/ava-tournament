@@ -12,11 +12,12 @@ What does this change do?
 - [ ] Tested on mobile / desktop as appropriate
 - [ ] No secrets or `.env.local` included
 
-## Round-robin invariants
+## Tournament invariants
 
-- [ ] Round robin only (circle/Berger); every pair plays exactly once; pairings never depend on scores
+- [ ] Round robin: circle/Berger, every pair plays exactly once, pairings never depend on scores
+- [ ] Swiss: paired from current scores after the previous round, no repeat opponents
 - [ ] Win 1, draw 0.5, loss 0; forfeits count as win/loss but are excluded from Sonneborn–Berger
-- [ ] Byes for odd player counts award no points
+- [ ] Round-robin byes award no point; a Swiss bye awards one point, at most once per player
 - [ ] Ranking is points, then Sonneborn–Berger, then wins
 - [ ] Changes to `src/lib/tournament.ts` have tests
 - [ ] Demo data stays labeled as a preview
