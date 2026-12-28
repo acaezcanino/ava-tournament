@@ -12,3 +12,6 @@ coverage/
 
 # Supabase CLI local state
 supabase/.temp/
+
+# Local Claude Code instructions
+/CLAUDE.md

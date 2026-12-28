@@ -18,7 +18,26 @@
 
 ## Rules the app depends on
 
-The tournament rules (formats, scoring, byes, tiebreaks) and the security model are listed in [`CLAUDE.md`](CLAUDE.md). Changes that alter any of them need to be called out in the pull request.
+Changes that alter any of these need to be called out in the pull request.
+
+### Tournament rules
+
+- Each tournament is a round robin or a Swiss, chosen before pairings are published. There is no elimination format.
+- **Round robin:** all pairings are generated once with the circle/Berger method, and every pair plays exactly once.
+- **Swiss:** each round is paired from current scores after the previous round is finished, and no two players meet twice.
+- A win is 1 point, a draw 0.5 and a loss 0. A draw is a normal final result. A forfeit counts as a win for the opponent but is left out of Sonneborn–Berger.
+- Byes only balance odd player counts. A round-robin bye awards no point. A Swiss bye awards one point, at most once per player.
+- Ranking is points, then Sonneborn–Berger, then wins. Organizers publish the official tiebreak policy before play.
+- A player who leaves keeps their score. Their unfinished games are dropped and nobody is re-paired.
+- Games are played on physical boards with physical clocks. The app records only the final result.
+- Ratings are optional and for display. The app never calculates or overrides official ratings.
+
+### Security model
+
+- Only signed-in organizers on the server-side allowlist can create tournaments, publish pairings or enter results. Signed-in players can only register themselves, and signed-out visitors can only read public data.
+- Every result, correction and player removal is audited.
+- Secret keys stay on the server and never get a `NEXT_PUBLIC_` prefix.
+- Demo data must stay labeled as a preview.
 
 ## Database changes
 

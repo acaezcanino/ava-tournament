@@ -38,7 +38,7 @@ If authentication fails, do **not** paste secrets into Claude prompts or GitHub 
 ## Prompt to paste into Claude Code
 
 ```text
-I'm a beginner collaborating with another developer on this in-person chess tournament web application. Read CLAUDE.md, README.md, docs/TEAMMATE_GUIDE.md, docs/IMPLEMENTATION_PLAN.md and docs/DEPLOYMENT.md before changing anything.
+I'm a beginner collaborating with another developer on this in-person chess tournament web application. Read CONTRIBUTING.md, README.md, docs/TEAMMATE_GUIDE.md, docs/IMPLEMENTATION_PLAN.md and docs/DEPLOYMENT.md before changing anything.
 
 Our application is SINGLE ROUND-ROBIN ONLY: each player faces every other player exactly once; pairings are fixed upfront and DO NOT change based on points. Admins manually enter results. Players and spectators read scores, pairings, standings, and the PGN move-recording board.
 
@@ -65,7 +65,7 @@ Claude may create and test code, but it **cannot substitute for the project owne
 
 ## Where to find help
 
-- `CLAUDE.md` — project rules that Claude should follow.
+- `CONTRIBUTING.md` — project rules and workflow.
 - `docs/TEAMMATE_GUIDE.md` — day-to-day workflow and beginner troubleshooting.
 - `docs/IMPLEMENTATION_PLAN.md` — prioritized backlog and missing features.
 - `docs/DEPLOYMENT.md` — setup for the project owner and environment variables.

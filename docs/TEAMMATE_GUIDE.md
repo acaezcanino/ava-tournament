@@ -37,7 +37,7 @@ If you downloaded the full ZIP, use `scripts/setup-teammate.ps1` from inside it.
 
 3. Type `claude` and use this prompt:
 
-> Read CLAUDE.md and docs/TEAMMATE_GUIDE.md. I am a beginner. Help me improve the public leaderboard layout on mobile without changing authentication, database migrations, or tournament pairing logic. Give me one small instruction at a time, explain any command before running it, and run tests before I push. Do not push to main.
+> Read CONTRIBUTING.md and docs/TEAMMATE_GUIDE.md. I am a beginner. Help me improve the public leaderboard layout on mobile without changing authentication, database migrations, or tournament pairing logic. Give me one small instruction at a time, explain any command before running it, and run tests before I push. Do not push to main.
 
 4. After Claude finishes, run:
 
