@@ -1,7 +1,7 @@
 /**
  * Source of truth for round-robin and Swiss pairing, and for standings.
  *
- * Invariants (see CLAUDE.md):
+ * Invariants (see CONTRIBUTING.md):
  * - Each tournament is either a round robin or a Swiss, chosen before pairings are published.
  * - Round robin: every unordered pair plays exactly once (circle/Berger method), and pairings
  *   never depend on scores.
